@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tågbanan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>🚂 Tågbanan</h1>
+    <div id="levelTitle"></div>
+    <div class="header-buttons">
+      <button id="btnLevels" class="small">Banor</button>
+      <button id="btnSound" class="small" title="Ljud av/på">🔊</button>
+    </div>
+  </header>
+
+  <main id="gameScreen">
+    <div id="boardWrap">
+      <canvas id="board"></canvas>
+      <div id="tip"></div>
+    </div>
+    <aside id="panel">
+      <h2>Dina bitar</h2>
+      <div id="pieces"></div>
+      <p class="help">
+        <b>Vänsterklick:</b> lägg bit / vrid bit<br>
+        <b>Högerklick:</b> ta bort bit<br>
+        <b>R</b> eller <b>mushjul:</b> vrid innan du lägger
+      </p>
+      <button id="btnRun" class="big go">▶ Kör!</button>
+      <button id="btnClear" class="small">Rensa allt</button>
+      <div id="coinInfo"></div>
+    </aside>
+  </main>
+
+  <section id="levelScreen" class="hidden">
+    <h2>Välj bana</h2>
+    <div id="levelGrid"></div>
+    <button id="btnReset" class="small subtle">Börja om från början</button>
+  </section>
+
+  <div id="overlay" class="hidden">
+    <div class="card">
+      <div id="ovIcon"></div>
+      <h2 id="ovTitle"></h2>
+      <div id="ovStars"></div>
+      <p id="ovText"></p>
+      <div id="ovButtons"></div>
+    </div>
+  </div>
+
+  <script src="js/levels.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

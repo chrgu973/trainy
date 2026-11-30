@@ -1,0 +1,161 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  background: linear-gradient(#bfe6ff, #e8f7ff 300px);
+  color: #2b2b2b;
+  min-height: 100vh;
+  user-select: none;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 24px;
+  background: #c0392b;
+  color: #fff;
+  box-shadow: 0 3px 0 #922b21;
+}
+header h1 { margin: 0; font-size: 28px; letter-spacing: 1px; }
+#levelTitle { font-size: 20px; flex: 1; }
+.header-buttons { display: flex; gap: 8px; }
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 12px;
+  font-weight: bold;
+  transition: transform .08s, filter .15s;
+}
+button:hover { filter: brightness(1.08); }
+button:active { transform: translateY(2px); }
+button:disabled { opacity: .45; cursor: default; transform: none; filter: none; }
+
+button.small {
+  padding: 8px 14px;
+  font-size: 15px;
+  background: #fff;
+  color: #333;
+  box-shadow: 0 3px 0 #bbb;
+}
+button.subtle { background: transparent; box-shadow: none; color: #777; text-decoration: underline; }
+button.big {
+  width: 100%;
+  padding: 14px;
+  font-size: 24px;
+  color: #fff;
+  margin: 12px 0 8px;
+}
+button.go { background: #27ae60; box-shadow: 0 4px 0 #1e8449; }
+button.stop { background: #e67e22; box-shadow: 0 4px 0 #b9631b; }
+
+main {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 24px;
+}
+
+#boardWrap { position: relative; }
+#board {
+  display: block;
+  border-radius: 14px;
+  box-shadow: 0 6px 0 #6b8e23, 0 10px 24px rgba(0,0,0,.2);
+  cursor: pointer;
+}
+#tip {
+  margin-top: 18px;
+  padding: 10px 16px;
+  background: #fffbe6;
+  border: 2px solid #f1c40f;
+  border-radius: 12px;
+  font-size: 17px;
+  max-width: 100%;
+}
+
+#panel {
+  width: 260px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 4px 0 #ccc;
+}
+#panel h2 { margin: 0 0 10px; font-size: 20px; }
+#pieces { display: flex; flex-direction: column; gap: 8px; }
+
+.piece-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  background: #f4f4f4;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  font-size: 18px;
+  text-align: left;
+}
+.piece-btn.selected { border-color: #2980b9; background: #eaf4fb; }
+.piece-btn canvas { width: 48px; height: 48px; background: #9ccc65; border-radius: 6px; }
+.piece-btn .count { margin-left: auto; white-space: nowrap; font-size: 22px; color: #2980b9; }
+.piece-btn.empty .count { color: #c0392b; }
+
+.help { font-size: 13px; color: #666; line-height: 1.5; margin: 14px 0 0; }
+#coinInfo { margin-top: 10px; font-size: 16px; text-align: center; }
+
+/* Level select */
+#levelScreen { max-width: 760px; margin: 30px auto; text-align: center; }
+#levelGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin: 20px 0;
+}
+.level-btn {
+  padding: 16px 8px;
+  background: #fff;
+  box-shadow: 0 4px 0 #bbb;
+  font-size: 16px;
+  color: #333;
+}
+.level-btn .num { display: block; font-size: 32px; color: #c0392b; }
+.level-btn .stars { display: block; font-size: 20px; margin-top: 4px; letter-spacing: 2px; }
+.level-btn.locked { background: #ddd; color: #999; }
+.level-btn.locked .num { color: #999; }
+
+/* Overlay */
+#overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.card {
+  background: #fff;
+  border-radius: 20px;
+  padding: 28px 36px;
+  text-align: center;
+  min-width: 340px;
+  max-width: 460px;
+  box-shadow: 0 8px 0 #bbb;
+  animation: pop .25s ease-out;
+}
+#ovIcon { font-size: 56px; }
+.card h2 { margin: 6px 0; font-size: 30px; }
+#ovStars { font-size: 44px; letter-spacing: 6px; }
+#ovStars .off { filter: grayscale(1); opacity: .3; }
+#ovText { font-size: 18px; }
+#ovButtons { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+#ovButtons button { padding: 12px 18px; font-size: 18px; color: #fff; background: #2980b9; box-shadow: 0 4px 0 #1f618d; }
+#ovButtons button.alt { background: #95a5a6; box-shadow: 0 4px 0 #707b7c; }
+
+@keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.hidden { display: none !important; }
