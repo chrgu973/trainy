@@ -118,6 +118,9 @@ let particles = [];
 let shake = 0;
 let time = 0;
 let errorFlash = null;     // { idx, t } cell flashing red
+let portals = new Map();   // cell index -> { side, to: [x, y], outDir, color }
+let switches = new Map();  // cell index -> { k, stem, a, b }
+const TUNNEL_COLORS = ['#8e44ad', '#e67e22', '#16a085', '#c0392b'];
 
 // ---------- Level loading ----------
 function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -137,10 +140,21 @@ function loadLevel(i) {
       else if (ch === 'c') c.coin = true;
       else if (ch === 'A') { c.station = 'start'; startCell = c; }
       else if (ch === 'B') { c.station = 'goal'; goalCell = c; }
+      else if (ch === 'O') c.portal = true;
+      else if (ch === 'Y') c.sw = true;
       else if (FIXED[ch]) c.fixed = { ...FIXED[ch] };
       cells.push(c);
     }
   }
+  portals = new Map();
+  (L.tunnels || []).forEach(([[ax, ay, as], [bx, by, bs]], k) => {
+    portals.set(ay * cols + ax, { side: DIR[as], to: [bx, by], outDir: DIR[bs], color: TUNNEL_COLORS[k % 4] });
+    portals.set(by * cols + bx, { side: DIR[bs], to: [ax, ay], outDir: DIR[as], color: TUNNEL_COLORS[k % 4] });
+  });
+  switches = new Map();
+  (L.switches || []).forEach((sw, k) => {
+    switches.set(sw.at[1] * cols + sw.at[0], { k, stem: DIR[sw.stem], a: DIR[sw.a], b: DIR[sw.b], merge: !!sw.merge });
+  });
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   placed = new Map();
@@ -181,7 +195,7 @@ function usedCount(type) {
 const leftCount = (type) => L.inv[type] - usedCount(type);
 
 function canBuildOn(c) {
-  return c && !c.fixed && !c.station && (c.terrain === 'grass' || c.terrain === 'water');
+  return c && !c.fixed && !c.station && !c.portal && !c.sw && (c.terrain === 'grass' || c.terrain === 'water');
 }
 
 // ---------- UI ----------
@@ -239,9 +253,10 @@ function buildLevelGrid() {
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
     const locked = i + 1 > save.unlocked;
-    b.className = 'level-btn' + (locked ? ' locked' : '');
+    b.className = 'level-btn' + (locked ? ' locked' : '') + (i >= 12 ? ' expert' : '');
     const st = save.stars[i] || 0;
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
+      (i >= 12 ? '<span class="tag">Expert</span>' : '') +
       `<span class="stars">${locked ? '' : '⭐'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     b.disabled = locked;
     b.addEventListener('click', () => { Sound.init(); loadLevel(i); });
@@ -370,6 +385,7 @@ function simulate() {
   const segs = [{ x: startCell.x, y: startCell.y, from: opp(startDir), to: startDir, kind: 'start' }];
   let x = startCell.x, y = startCell.y, dir = startDir;
   const seen = new Map();
+  const swState = (L.switches || []).map(() => 0);
   for (let guard = 0; guard < 2000; guard++) {
     const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
     const c = cellAt(nx, ny);
@@ -380,11 +396,8 @@ function simulate() {
       return fail('wrongside');
     }
     if (c.station === 'start') return fail('nopiece');
-    const p = pieceAt(c);
-    if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
-    const ex = exitFor(p, entry);
-    if (ex < 0) return fail('mismatch');
-    const key = (ny * cols + nx) * 4 + entry;
+    const idx = ny * cols + nx;
+    const key = idx * 4 + entry + ':' + swState.join('');
     if (seen.has(key)) {
       // Endless loop: let the train go round once more so the child sees it, then stop.
       const loop = segs.slice(seen.get(key));
@@ -392,6 +405,30 @@ function simulate() {
       return { segs, result: 'loop' };
     }
     seen.set(key, segs.length);
+    if (c.portal) {
+      const pt = portals.get(idx);
+      if (entry !== pt.side) return fail('tunnelside');
+      const [tx, ty] = pt.to;
+      segs.push({ x: nx, y: ny, from: entry, kind: 'tunnelIn' });
+      segs.push({ x: tx, y: ty, kind: 'tunnel' });
+      segs.push({ x: tx, y: ty, to: pt.outDir, kind: 'tunnelOut' });
+      x = tx; y = ty; dir = pt.outDir;
+      continue;
+    }
+    if (c.sw) {
+      const sw = switches.get(idx);
+      let ex;
+      if (entry === sw.stem) { ex = swState[sw.k] ? sw.b : sw.a; swState[sw.k] ^= 1; }
+      else if (entry === sw.a || entry === sw.b) ex = sw.stem;
+      else return fail('mismatch');
+      segs.push({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', toggle: entry === sw.stem ? sw.k : -1 });
+      x = nx; y = ny; dir = ex;
+      continue;
+    }
+    const p = pieceAt(c);
+    if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
+    const ex = exitFor(p, entry);
+    if (ex < 0) return fail('mismatch');
     segs.push({ x: nx, y: ny, from: entry, to: ex, kind: 'normal' });
     x = nx; y = ny; dir = ex;
   }
@@ -401,12 +438,16 @@ function simulate() {
 function edgePoint(x, y, s) { return { x: x + 0.5 + DX[s] * 0.5, y: y + 0.5 + DY[s] * 0.5 }; }
 
 function segLength(s) {
+  if (s.kind === 'tunnel') return 0.8;
   if (s.kind !== 'normal') return 0.5;
   return s.to === opp(s.from) ? 1 : Math.PI / 4;
 }
 
 function segPoint(s, t) {
   const cx = s.x + 0.5, cy = s.y + 0.5;
+  if (s.kind === 'tunnel') return { x: s.x + 0.5, y: s.y + 0.5, hidden: true };
+  if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
+  if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
   if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
   if (s.kind === 'goal') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
   const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
@@ -434,7 +475,15 @@ function posAt(d) {
 function poseAt(d) {
   const p = posAt(d);
   const a = posAt(d - 0.03), b = posAt(d + 0.03);
-  return { x: p.x, y: p.y, ang: Math.atan2(b.y - a.y, b.x - a.x) };
+  return { x: p.x, y: p.y, hidden: !!p.hidden, ang: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+
+// Current position of switch k (0 = branch a, 1 = branch b), as seen by the player.
+function switchState(k) {
+  if (!run || !run.toggles) return 0;
+  let n = 0;
+  for (const t of run.toggles) if (t.k === k && run.dist >= t.d) n++;
+  return n % 2;
 }
 
 function toggleRun() {
@@ -446,7 +495,9 @@ function startRun() {
   const sim = simulate();
   const cum = [0];
   for (const s of sim.segs) cum.push(cum[cum.length - 1] + segLength(s));
-  run = { ...sim, cum, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
+  const toggles = [];
+  sim.segs.forEach((s, i) => { if (s.toggle >= 0) toggles.push({ k: s.toggle, d: cum[i] + segLength(s) / 2 }); });
+  run = { ...sim, cum, toggles, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
   mode = 'run';
   Sound.whistle();
   updateUI();
@@ -483,6 +534,7 @@ function finishRun() {
       obstacle: 'Tåget körde in i ett hinder!',
       mismatch: 'Spåren passar inte ihop. Prova att vrida en bit.',
       wrongside: 'Tåget måste komma in på stationen från andra hållet. Titta efter pilen!',
+      tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
     };
     const isLoop = r.result === 'loop';
     showOverlay({
@@ -517,8 +569,8 @@ function updateRun(dt) {
     if (run.chugT <= 0) {
       run.chugT = 0.28;
       const p = poseAt(run.dist);
-      particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.12, y: p.y + Math.sin(p.ang) * 0.12, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08 });
-      Sound.chug();
+      if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.12, y: p.y + Math.sin(p.ang) * 0.12, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08 });
+      if (!p.hidden) Sound.chug();
     }
     if (run.dist >= run.total) {
       run.ended = true;
@@ -705,6 +757,70 @@ function drawStation(c, px, py) {
   ctx.restore();
 }
 
+function drawSwitch(c, px, py) {
+  const sw = switches.get(c.y * cols + c.x);
+  const s = CS;
+  const state = switchState(sw.k);
+  const active = state ? sw.b : sw.a, idle = state ? sw.a : sw.b;
+  ctx.fillStyle = 'rgba(0,0,0,.12)';
+  ctx.fillRect(px + 3, py + 3, s - 6, s - 6);
+  if (sw.merge) {
+    drawRails(ctx, sw.stem, sw.a, px, py, s, FIXED_STYLE);
+    drawRails(ctx, sw.stem, sw.b, px, py, s, FIXED_STYLE);
+    return;
+  }
+  ctx.globalAlpha = 0.35;
+  drawRails(ctx, sw.stem, idle, px, py, s, FIXED_STYLE);
+  ctx.globalAlpha = 1;
+  drawRails(ctx, sw.stem, active, px, py, s, FIXED_STYLE);
+  // Yellow arrow on the active branch: where the train goes next time it comes from the stem
+  const e = edgePoint(c.x, c.y, active);
+  const ang = Math.atan2(DY[active], DX[active]);
+  ctx.save();
+  ctx.translate(e.x * s - DX[active] * s * 0.2, e.y * s - DY[active] * s * 0.2);
+  ctx.rotate(ang);
+  ctx.fillStyle = '#f1c40f'; ctx.strokeStyle = '#7d6608'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(s * 0.13, 0); ctx.lineTo(-s * 0.07, -s * 0.12); ctx.lineTo(-s * 0.07, s * 0.12); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPortalBase(c, px, py) {
+  const pt = portals.get(c.y * cols + c.x);
+  const s = CS;
+  ctx.save();
+  const sx = px + (DX[pt.side] > 0 ? s * 0.6 : 0), sy = py + (DY[pt.side] > 0 ? s * 0.6 : 0);
+  ctx.beginPath();
+  ctx.rect(sx, sy, DX[pt.side] ? s * 0.4 : s, DY[pt.side] ? s * 0.4 : s);
+  ctx.clip();
+  drawRails(ctx, pt.side, opp(pt.side), px, py, s, FIXED_STYLE);
+  ctx.restore();
+}
+
+// Tunnel portal, part 2: the hill with the opening (drawn over the train, so it disappears inside)
+function drawPortalHill(c, px, py) {
+  const pt = portals.get(c.y * cols + c.x);
+  const s = CS;
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  ctx.rotate(Math.PI - Math.atan2(DY[pt.side], DX[pt.side])); // open side now points to -x
+  ctx.fillStyle = '#8d6e63';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.28, -s * 0.48);
+  ctx.quadraticCurveTo(s * 0.55, -s * 0.6, s * 0.5, 0);
+  ctx.quadraticCurveTo(s * 0.55, s * 0.6, -s * 0.28, s * 0.48);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a1887f';
+  ctx.beginPath(); ctx.ellipse(s * 0.1, -s * 0.15, s * 0.22, s * 0.14, 0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#6aa84f';
+  ctx.beginPath(); ctx.ellipse(s * 0.18, -s * 0.05, s * 0.18, s * 0.1, 0.2, 0, 7); ctx.fill();
+  // opening with coloured rim (same colour = connected tunnels)
+  ctx.fillStyle = '#1c1c1c';
+  ctx.strokeStyle = pt.color; ctx.lineWidth = s * 0.07;
+  ctx.beginPath(); ctx.ellipse(-s * 0.28, 0, s * 0.09, s * 0.27, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
 function drawCoin(cx, cy, k) {
   const s = CS;
   const bob = Math.sin(time * 3 + k) * s * 0.04;
@@ -723,6 +839,7 @@ function drawCoin(cx, cy, k) {
 
 function drawCar(d, kind, color) {
   const p = poseAt(d);
+  if (p.hidden) return;
   const s = CS;
   ctx.save();
   ctx.translate(p.x * s, p.y * s);
@@ -820,6 +937,8 @@ function draw() {
       drawPiece(ctx, p, px, py, s, PLAYER_STYLE);
     }
     if (c.station) drawStation(c, px, py);
+    if (c.sw) drawSwitch(c, px, py);
+    if (c.portal) drawPortalBase(c, px, py);
   }
   // Coins
   cells.forEach((c, i) => {
@@ -847,8 +966,9 @@ function draw() {
     ctx.fillStyle = `rgba(231,76,60,${errorFlash.t})`;
     ctx.fillRect(c.x * s, c.y * s, s, s);
   }
-  // Train
+  // Train, then tunnel hills on top so the train disappears into them
   drawTrain();
+  for (const c of cells) if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
   // Crash marker
   if (run && run.ended && run.result === 'crash') {
     const x = run.at.x * s, y = run.at.y * s;

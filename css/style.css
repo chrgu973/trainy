@@ -108,10 +108,10 @@ main {
 #coinInfo { margin-top: 10px; font-size: 16px; text-align: center; }
 
 /* Level select */
-#levelScreen { max-width: 760px; margin: 30px auto; text-align: center; }
+#levelScreen { max-width: 960px; margin: 30px auto; text-align: center; }
 #levelGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 16px;
   margin: 20px 0;
 }
@@ -125,6 +125,9 @@ main {
 .level-btn .num { display: block; font-size: 32px; color: #c0392b; }
 .level-btn .stars { display: block; font-size: 20px; margin-top: 4px; letter-spacing: 2px; }
 .level-btn.locked { background: #ddd; color: #999; }
+.level-btn.expert { box-shadow: 0 4px 0 #6c3483; }
+.level-btn.expert .num { color: #6c3483; }
+.level-btn .tag { display: block; font-size: 11px; color: #6c3483; text-transform: uppercase; margin-top: 2px; }
 .level-btn.locked .num { color: #999; }
 
 /* Overlay */
