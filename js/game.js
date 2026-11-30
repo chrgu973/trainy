@@ -803,7 +803,7 @@ function drawPortalHill(c, px, py) {
   const s = CS;
   ctx.save();
   ctx.translate(px + s / 2, py + s / 2);
-  ctx.rotate(Math.PI - Math.atan2(DY[pt.side], DX[pt.side])); // open side now points to -x
+  ctx.rotate(Math.atan2(DY[pt.side], DX[pt.side]) - Math.PI); // local -x now points to the open side
   ctx.fillStyle = '#8d6e63';
   ctx.beginPath();
   ctx.moveTo(-s * 0.28, -s * 0.48);
