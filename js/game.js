@@ -170,11 +170,26 @@ function loadLevel(i) {
   showScreen('game');
 }
 
+// Must match the narrow-layout media query in style.css.
+const isNarrow = () => window.matchMedia('(max-width: 760px) and (orientation: portrait)').matches;
+
 function resize() {
   if (!L) return;
-  const maxW = Math.min(760, window.innerWidth - 360);
-  const maxH = window.innerHeight - 220;
-  CS = Math.max(44, Math.min(96, Math.floor(maxW / cols), Math.floor(maxH / rows)));
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const headerH = document.querySelector('header').offsetHeight;
+  let maxW, maxH;
+  if (isNarrow()) {
+    // Board on top, compact panel (pieces + buttons, ~180px) below it.
+    maxW = vw - 16;
+    maxH = vh - headerH - 16 - 180;
+  } else {
+    // Board beside the panel; leave room for the tip only on tall screens.
+    const panelW = $('panel').offsetWidth || 260;
+    maxW = Math.min(760, vw - panelW - 100);
+    const short = vh <= 560; // matches the short-screen media query
+    maxH = vh - headerH - (short ? 32 : 48) - (short ? 0 : 110);
+  }
+  CS = Math.max(28, Math.min(96, Math.floor(maxW / cols), Math.floor(maxH / rows)));
   const dpr = window.devicePixelRatio || 1;
   canvas.width = cols * CS * dpr;
   canvas.height = rows * CS * dpr;
@@ -221,7 +236,12 @@ function buildPieceButtons() {
     const count = document.createElement('span');
     count.className = 'count';
     b.append(cv, label, count);
-    b.addEventListener('click', () => { Sound.init(); selected = t; updateUI(); });
+    // Tapping the already selected piece rotates it (no R key or wheel on touch screens).
+    b.addEventListener('click', () => {
+      Sound.init();
+      if (selected === t && mode === 'build' && ORIENTS[t] > 1) rotateGhost();
+      else { selected = t; updateUI(); }
+    });
     box.appendChild(b);
   });
 }
@@ -302,21 +322,12 @@ function rotateGhost() {
   updateUI();
 }
 
-canvas.addEventListener('mousemove', (ev) => {
-  const c = cellFromEvent(ev);
-  hover = c ? { x: c.x, y: c.y } : null;
-});
-canvas.addEventListener('mouseleave', () => { hover = null; });
-
-canvas.addEventListener('mousedown', (ev) => {
-  Sound.init();
-  if (mode !== 'build' || ev.button !== 0) return;
-  const c = cellFromEvent(ev);
-  if (!c) return;
+// Place a piece on an empty cell, or rotate the piece already there.
+function tapCell(c) {
+  if (mode !== 'build' || !c) return;
   const idx = c.y * cols + c.x;
   const p = placed.get(idx);
   if (p) {
-    // Rotate an already placed piece
     if (ORIENTS[p.type] > 1) { p.o = (p.o + 1) % ORIENTS[p.type]; ghostO[p.type] = p.o; Sound.rotate(); updateUI(); }
     return;
   }
@@ -326,15 +337,68 @@ canvas.addEventListener('mousedown', (ev) => {
   placed.set(idx, { type: selected, o: ghostO[selected] });
   Sound.place();
   updateUI();
+}
+
+function removeAt(c) {
+  if (mode !== 'build' || !c) return false;
+  const idx = c.y * cols + c.x;
+  if (!placed.has(idx)) return false;
+  placed.delete(idx);
+  Sound.remove();
+  updateUI();
+  return true;
+}
+
+// Mouse: left button acts on press, right button removes.
+// Touch/pen: a tap acts on release, holding a finger on a piece removes it.
+const LONG_PRESS_MS = 450;
+let press = null;            // { id, c, timer, long }
+let lastPointer = 'mouse';
+
+function cancelPress() {
+  if (press) clearTimeout(press.timer);
+  press = null;
+}
+
+canvas.addEventListener('pointerdown', (ev) => {
+  Sound.init();
+  lastPointer = ev.pointerType;
+  const c = cellFromEvent(ev);
+  if (ev.pointerType === 'mouse') {
+    if (ev.button === 0) tapCell(c);
+    return;
+  }
+  hover = null;
+  cancelPress();
+  if (mode !== 'build' || !c) return;
+  press = { id: ev.pointerId, c, long: false, timer: 0 };
+  press.timer = setTimeout(() => {
+    if (!press) return;
+    press.long = true;
+    if (removeAt(press.c) && navigator.vibrate) navigator.vibrate(30);
+  }, LONG_PRESS_MS);
 });
+
+canvas.addEventListener('pointermove', (ev) => {
+  const c = cellFromEvent(ev);
+  if (ev.pointerType === 'mouse') { hover = c ? { x: c.x, y: c.y } : null; return; }
+  // Sliding the finger to another cell cancels the tap / long press.
+  if (press && press.id === ev.pointerId && c !== press.c) cancelPress();
+});
+
+canvas.addEventListener('pointerup', (ev) => {
+  if (ev.pointerType === 'mouse' || !press || press.id !== ev.pointerId) return;
+  Sound.init(); // iOS only unlocks audio on touch end
+  const { c, long } = press;
+  cancelPress();
+  if (!long) tapCell(c);
+});
+canvas.addEventListener('pointercancel', cancelPress);
+canvas.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') hover = null; });
 
 canvas.addEventListener('contextmenu', (ev) => {
   ev.preventDefault();
-  if (mode !== 'build') return;
-  const c = cellFromEvent(ev);
-  if (!c) return;
-  const idx = c.y * cols + c.x;
-  if (placed.has(idx)) { placed.delete(idx); Sound.remove(); updateUI(); }
+  if (lastPointer === 'mouse') removeAt(cellFromEvent(ev)); // touch long press is handled above
 });
 
 canvas.addEventListener('wheel', (ev) => {

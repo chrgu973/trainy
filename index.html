@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <h1>🚂 Tågbanan</h1>
+    <h1>🚂<span class="title-text"> Tågbanan</span></h1>
     <div id="levelTitle"></div>
     <div class="header-buttons">
       <button id="btnLevels" class="small">Banor</button>
@@ -24,14 +24,21 @@
     <aside id="panel">
       <h2>Dina bitar</h2>
       <div id="pieces"></div>
-      <p class="help">
+      <div class="actions">
+        <button id="btnRun" class="big go">▶ Kör!</button>
+        <button id="btnClear" class="small">Rensa allt</button>
+      </div>
+      <div id="coinInfo"></div>
+      <p class="help help-mouse">
         <b>Vänsterklick:</b> lägg bit / vrid bit<br>
         <b>Högerklick:</b> ta bort bit<br>
         <b>R</b> eller <b>mushjul:</b> vrid innan du lägger
       </p>
-      <button id="btnRun" class="big go">▶ Kör!</button>
-      <button id="btnClear" class="small">Rensa allt</button>
-      <div id="coinInfo"></div>
+      <p class="help help-touch">
+        <b>Tryck:</b> lägg bit / vrid bit<br>
+        <b>Håll fingret på en bit:</b> ta bort den<br>
+        <b>Tryck på vald bit här ovanför:</b> vrid innan du lägger
+      </p>
     </aside>
   </main>
 
