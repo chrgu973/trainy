@@ -39,16 +39,79 @@ function exitFor(p, entry) {
   return -1;
 }
 
+// ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
+// Prices add up to 56 = every coin in the game, so a player who takes all coins can own everything.
+// Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
+// smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
+const WAGON_PAL = {
+  orange: ['#ffd27a', '#f39c12', '#7e5109', '#9c640c'], blue: ['#8cc9f0', '#2e86c1', '#154360', '#1b4f72'],
+  green: ['#a9eea0', '#2ecc71', '#145a32', '#1d8348'], yellow: ['#fff3a0', '#f4d03f', '#7d6608', '#9a7d0a'],
+  pink: ['#ffc4dd', '#f06292', '#7a1f45', '#a93266'], purple: ['#d7b4f0', '#9b59b6', '#4a235a', '#6c3483'],
+  red: ['#ff9f94', '#e74c3c', '#78281f', '#922b21'],
+};
+const SHOP = [
+  { cat: 'loco', title: 'Lok', items: [
+    { id: 'loco-red', name: 'Rött lok', price: 0, c: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'] },
+    { id: 'loco-blue', name: 'Blått lok', price: 3, c: ['#9fd3ff', '#2e86de', '#123e6e', '#1b4f72'] },
+    { id: 'loco-green', name: 'Grönt lok', price: 3, c: ['#a9eea0', '#27ae60', '#0e4d27', '#145a32'] },
+    { id: 'loco-purple', name: 'Lila lok', price: 4, c: ['#e0b8f5', '#8e44ad', '#3d1450', '#4a235a'] },
+    { id: 'loco-gold', name: 'Guldlok', price: 8, c: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'] },
+  ] },
+  { cat: 'wagon', title: 'Vagnar', items: [
+    { id: 'wagon-classic', name: 'Orange och blå', price: 0, c: ['orange', 'blue'] },
+    { id: 'wagon-green', name: 'Grön och gul', price: 3, c: ['green', 'yellow'] },
+    { id: 'wagon-pink', name: 'Rosa och lila', price: 3, c: ['pink', 'purple'] },
+    { id: 'wagon-rainbow', name: 'Regnbåge', price: 6, c: ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] },
+  ] },
+  { cat: 'smoke', title: 'Rök', items: [
+    { id: 'smoke-white', name: 'Vit rök', price: 0, c: [255, 255, 255] },
+    { id: 'smoke-pink', name: 'Rosa rök', price: 2, c: [255, 140, 200] },
+    { id: 'smoke-blue', name: 'Blå rök', price: 2, c: [120, 190, 255] },
+    { id: 'smoke-rainbow', name: 'Regnbågsrök', price: 5, c: 'rainbow' },
+  ] },
+  { cat: 'theme', title: 'Tema', items: [
+    { id: 'theme-summer', name: 'Sommar', price: 0, c: 'summer' },
+    { id: 'theme-autumn', name: 'Höst', price: 7, c: 'autumn' },
+    { id: 'theme-winter', name: 'Vinter', price: 10, c: 'winter' },
+  ] },
+];
+const THEMES = {
+  summer: { ground: ['#a6da72', '#7cbd4d'], blades: ['rgba(60,120,40,.45)', 'rgba(210,240,160,.5)'], flowers: true,
+    water: ['#3f97d8', '#2a6fae'], bank: '#d8c99b', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'] },
+  autumn: { ground: ['#c7c26a', '#9fa448'], blades: ['rgba(110,100,40,.45)', 'rgba(240,225,150,.5)'], leaves: true,
+    water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'] },
+  winter: { ground: ['#f7fbff', '#d9e6f0'], blades: ['rgba(150,180,205,.35)', 'rgba(255,255,255,.9)'], snow: true, ice: true,
+    water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'] },
+};
+const shopItem = (id) => SHOP.flatMap((g) => g.items).find((it) => it.id === id);
+const equipped = (cat) => shopItem(save.equipped[cat]) || SHOP.find((g) => g.cat === cat).items[0];
+const theme = () => THEMES[equipped('theme').c];
+function wagonPalette(k) { const list = equipped('wagon').c; return WAGON_PAL[list[(k - 1) % list.length]]; }
+function smokeColor() {
+  const c = equipped('smoke').c;
+  if (c !== 'rainbow') return c;
+  const h = (time * 120) % 360; // hue walks round the rainbow
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.72 - 0.28 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+}
+
 // ---------- Save data ----------
 // Stars are saved per level id, so levels can be reordered without moving anyone's progress.
-// { stars: { [id]: 0..3 }, open: [ids unlocked by an old save], sound }
+// { stars: { [id]: 0..3 }, coins: { [id]: best coins }, open: [ids unlocked by an old save], sound,
+//   spent, owned: [shop item ids], equipped: { loco, wagon, smoke, theme } }
 // Level order of the first save format (stars by position). Never change this list.
 const LEGACY_ORDER = ['forsta-resan', 'runt-hornet', 'slalom', 'over-bron', 'fardiga-spar', 'korsningen',
   'inga-kurvor-kvar', 'sjon', 'skogen', 'snurran', 'langa-vagen', 'mastarbanan', 'tunneln', 'vaxeln', 'bergspasset',
   'korsvaxeln', 'tunnelslingan', 'expertexpressen', 'stalbron', 'smala-stallet', 'avlastning', 'lastplatsen',
   'leverans', 'tung-leverans', 'byte', 'tunnelfrakt', 'vaxelfrakt', 'godsexpressen'];
 
-const newSave = (sound = true) => ({ stars: {}, open: [], sound });
+const newSave = (sound = true) => ({ stars: {}, coins: {}, open: [], sound, spent: 0, owned: [], equipped: {} });
+// Saves from before the shop have stars but no coins: every level has 2 coins and stars = 1 + coins.
+function coinsFromStars(stars) {
+  const coins = {};
+  for (const [id, st] of Object.entries(stars)) if (st > 1) coins[id] = st - 1;
+  return coins;
+}
 
 function loadSave() {
   try {
@@ -58,9 +121,14 @@ function loadSave() {
       const m = newSave(s.sound !== false);
       s.stars.forEach((st, i) => { if (st > 0 && LEGACY_ORDER[i]) m.stars[LEGACY_ORDER[i]] = st; });
       m.open = LEGACY_ORDER.slice(0, s.unlocked || 1);
+      m.coins = coinsFromStars(m.stars);
       return m;
     }
-    if (s && s.stars && typeof s.stars === 'object') return { ...newSave(), ...s };
+    if (s && s.stars && typeof s.stars === 'object') {
+      const m = { ...newSave(), ...s };
+      if (!s.coins) m.coins = coinsFromStars(m.stars);
+      return m;
+    }
   } catch (e) { /* ignore */ }
   return newSave();
 }
@@ -73,6 +141,9 @@ let save = loadSave();
 const UNLOCK_ALL = new URLSearchParams(location.search).has('alla');
 
 const starsFor = (i) => save.stars[LEVELS[i].id] || 0;
+// Coins earned = best coins per level (replaying never pays twice); balance = earned - spent
+const earnedCoins = () => LEVELS.reduce((n, lv) => n + (save.coins[lv.id] || 0), 0);
+const balance = () => earnedCoins() - save.spent;
 // A level is open when it is the first one, already finished, the one after a finished level,
 // or was open in an old save.
 function isUnlocked(i) {
@@ -281,7 +352,9 @@ const trainWeight = () => 1 + train.wagons + currentLoad();
 function showScreen(which) {
   $('gameScreen').classList.toggle('hidden', which !== 'game');
   $('levelScreen').classList.toggle('hidden', which !== 'levels');
+  $('shopScreen').classList.toggle('hidden', which !== 'shop');
   if (which === 'levels') { buildLevelGrid(); $('levelTitle').textContent = ''; }
+  if (which === 'shop') { buildShop(); $('levelTitle').textContent = ''; }
 }
 
 function buildPieceButtons() {
@@ -337,6 +410,7 @@ function updateUI() {
 }
 
 function buildLevelGrid() {
+  $('wallet').textContent = `🪙 ${balance()} mynt`;
   const grid = $('levelGrid');
   grid.innerHTML = '';
   LEVELS.forEach((lv, i) => {
@@ -354,10 +428,11 @@ function buildLevelGrid() {
   });
 }
 
-function showOverlay({ icon, title, stars = null, text, buttons }) {
+function showOverlay({ icon, title, stars = null, text, extra = '', buttons }) {
   $('ovIcon').textContent = icon;
   $('ovTitle').textContent = title;
   $('ovText').textContent = text;
+  $('ovExtra').textContent = extra;
   $('ovStars').innerHTML = stars === null ? '' :
     [0, 1, 2].map((k) => `<span class="${k < stars ? '' : 'off'}">⭐</span>`).join('');
   const bb = $('ovButtons');
@@ -499,19 +574,103 @@ window.addEventListener('resize', resize);
 $('btnRun').addEventListener('click', () => { Sound.init(); toggleRun(); });
 $('btnClear').addEventListener('click', () => { if (mode === 'build') { placed.clear(); Sound.remove(); updateUI(); } });
 $('btnLevels').addEventListener('click', () => { stopRun(); hideOverlay(); showScreen('levels'); });
+$('btnShop').addEventListener('click', () => { Sound.init(); showScreen('shop'); });
+$('btnShopBack').addEventListener('click', () => showScreen('levels'));
 $('btnSound').addEventListener('click', () => {
   save.sound = !save.sound; writeSave();
   $('btnSound').textContent = save.sound ? '🔊' : '🔇';
 });
 $('btnReset').addEventListener('click', () => {
   showOverlay({
-    icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor och upplåsta banor försvinner.',
+    icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor, mynt, köp och upplåsta banor försvinner.',
     buttons: [
       { label: 'Nej', alt: true, onClick: () => {} },
-      { label: 'Ja, börja om', onClick: () => { save = newSave(save.sound); writeSave(); buildLevelGrid(); } },
+      { label: 'Ja, börja om', onClick: () => { save = newSave(save.sound); writeSave(); invalidateGraphics(); buildLevelGrid(); } },
     ],
   });
 });
+
+// ---------- Shop screen ----------
+function buildShop() {
+  $('shopWallet').textContent = `🪙 ${balance()} mynt`;
+  const list = $('shopList');
+  list.innerHTML = '';
+  for (const group of SHOP) {
+    const h = document.createElement('h3');
+    h.textContent = group.title;
+    const grid = document.createElement('div');
+    grid.className = 'shop-grid';
+    for (const it of group.items) {
+      const owned = it.price === 0 || save.owned.includes(it.id);
+      const active = equipped(group.cat).id === it.id;
+      const card = document.createElement('div');
+      card.className = 'shop-item' + (active ? ' active' : '');
+      const cv = document.createElement('canvas');
+      cv.width = 240; cv.height = 150;
+      drawShopPreview(cv.getContext('2d'), group.cat, it);
+      const name = document.createElement('div');
+      name.className = 'shop-name';
+      name.textContent = it.name;
+      const b = document.createElement('button');
+      if (active) { b.textContent = '✓ Vald'; b.disabled = true; b.className = 'chosen'; }
+      else if (owned) { b.textContent = 'Använd'; b.className = 'use'; }
+      else { b.textContent = `Köp 🪙 ${it.price}`; b.className = 'buy'; b.disabled = balance() < it.price; }
+      b.addEventListener('click', () => {
+        if (!owned) {
+          if (balance() < it.price) return;
+          save.owned.push(it.id);
+          save.spent += it.price;
+          Sound.coin();
+        } else Sound.place();
+        save.equipped[group.cat] = it.id;
+        writeSave();
+        invalidateGraphics(); // themes change the cached ground
+        buildShop();
+      });
+      card.append(cv, name, b);
+      grid.appendChild(card);
+    }
+    list.append(h, grid);
+  }
+}
+
+// Small picture of a shop item, drawn with the same code as the game
+function drawShopPreview(g, cat, it) {
+  const W = 240, H = 150, s = 120;
+  const th = cat === 'theme' ? THEMES[it.c] : THEMES.summer;
+  const grad = g.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, th.ground[0]); grad.addColorStop(1, th.ground[1]);
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  if (cat === 'theme') {
+    const wg = g.createLinearGradient(0, 80, 0, H);
+    wg.addColorStop(0, th.water[0]); wg.addColorStop(1, th.water[1]);
+    g.fillStyle = wg; g.fillRect(0, 95, W, H - 95);
+    g.fillStyle = th.bank; g.fillRect(0, 95, W, 4);
+    if (th.leaves) for (let k = 0; k < 8; k++) { g.fillStyle = ['#d35400', '#e67e22', '#c0392b', '#f1c40f'][k % 4]; g.beginPath(); g.ellipse(20 + k * 27, 70 + (k % 3) * 8, 6, 3, k, 0, 7); g.fill(); }
+    if (th.flowers) for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#fff' : '#f7dc6f'; g.beginPath(); g.arc(30 + k * 45, 75 + (k % 2) * 10, 4, 0, 7); g.fill(); }
+    if (th.ice) { g.fillStyle = 'rgba(235,245,255,.6)'; g.beginPath(); g.ellipse(70, 120, 22, 8, 0.2, 0, 7); g.fill(); g.beginPath(); g.ellipse(170, 130, 18, 6, -0.3, 0, 7); g.fill(); }
+    drawCanopy(g, 0.3, 10, -5, 85, th);
+    drawCanopy(g, 0.7, 140, -15, 90, th);
+    return;
+  }
+  // a short piece of track under the train
+  g.fillStyle = 'rgba(120,100,70,.35)'; g.fillRect(0, H / 2 - 22, W, 44);
+  g.strokeStyle = '#59646c'; g.lineWidth = 4;
+  for (const y of [H / 2 - 12, H / 2 + 12]) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const loco = cat === 'loco' ? it.c : equipped('loco').c;
+  if (cat === 'wagon') {
+    const n = Math.min(3, it.c.length + 1);
+    for (let k = 0; k < n; k++) drawCarAt(g, 200 - k * 80, H / 2, 0, s, 'wagon', WAGON_PAL[it.c[k % it.c.length]]);
+    return;
+  }
+  drawCarAt(g, cat === 'smoke' ? 80 : 120, H / 2, 0, cat === 'smoke' ? 160 : 200, 'loco', loco);
+  if (cat === 'smoke') {
+    for (let k = 0; k < 5; k++) {
+      const rgb = it.c === 'rainbow' ? [[255, 120, 120], [255, 200, 90], [140, 230, 120], [110, 180, 255], [200, 140, 255]][k] : it.c;
+      drawPuff(g, 135 + k * 22, H / 2 - 14 - k * 13, 13 + k * 3.5, 1 - k * 0.12, rgb);
+    }
+  }
+}
 
 // ---------- Simulation ----------
 // Builds the full path the train will take, before animating it.
@@ -674,14 +833,19 @@ function finishRun() {
   if (r.result === 'win') {
     const stars = Math.min(3, 1 + r.coinsTaken.size);
     save.stars[L.id] = Math.max(starsFor(levelIndex), stars);
+    const before = save.coins[L.id] || 0, got = r.coinsTaken.size;
+    const fresh = Math.max(0, got - before);
+    save.coins[L.id] = Math.max(before, got);
     writeSave();
+    const extra = fresh ? `🪙 +${fresh} ${fresh === 1 ? 'nytt mynt' : 'nya mynt'} till butiken!` :
+      got ? 'Mynten på den här banan har du redan tagit.' : '';
     const last = levelIndex === LEVELS.length - 1;
     const text = stars === 3 ? 'Alla mynt! Perfekt resa!' :
       'Tåget kom fram! Kan du hitta en väg som tar alla mynt?';
     const buttons = [{ label: 'Försök igen', alt: true, onClick: () => stopRun() }];
     if (!last) buttons.push({ label: 'Nästa bana ▶', onClick: () => loadLevel(levelIndex + 1) });
     else buttons.push({ label: 'Alla banor', onClick: () => showScreen('levels') });
-    showOverlay({ icon: last ? '🏆' : '🎉', title: last && stars === 3 ? 'Du är tågmästare!' : 'Bra jobbat!', stars, text, buttons });
+    showOverlay({ icon: last ? '🏆' : '🎉', title: last && stars === 3 ? 'Du är tågmästare!' : 'Bra jobbat!', stars, text, extra, buttons });
   } else {
     const msgs = {
       offmap: 'Tåget körde rakt ut från kartan!',
@@ -736,7 +900,7 @@ function updateRun(dt) {
     if (run.chugT <= 0) {
       run.chugT = 0.28;
       const p = poseAt(run.dist);
-      if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08 });
+      if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08, rgb: smokeColor() });
       if (!p.hidden) Sound.chug();
     }
     if (run.dist >= run.total) {
@@ -1035,20 +1199,23 @@ function buildBackground() {
   const g = bgCanvas.getContext('2d');
   g.scale(dpr, dpr);
   const W = cols * s, H = rows * s;
+  const th = theme();
   const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, '#a6da72'); grad.addColorStop(1, '#7cbd4d');
+  grad.addColorStop(0, th.ground[0]); grad.addColorStop(1, th.ground[1]);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   for (const c of cells) {
     const px = c.x * s, py = c.y * s, r = rng(c.seed + 0.1);
     if ((c.x + c.y) % 2) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(px, py, s, s); }
-    // grass blades
+    // grass blades (or snow sparkles in winter)
     g.lineWidth = Math.max(1, s * 0.014); g.lineCap = 'round';
     for (let k = 0; k < 16; k++) {
       const x = px + r() * s, y = py + r() * s, h = s * (0.03 + r() * 0.04);
-      g.strokeStyle = r() < 0.5 ? 'rgba(60,120,40,.45)' : 'rgba(210,240,160,.5)';
+      g.strokeStyle = r() < 0.5 ? th.blades[0] : th.blades[1];
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
-    if (c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && c.seed > 0.55) drawFlower(g, c, px, py, s);
+    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo;
+    if (free && th.leaves) drawLeaves(g, c, px, py, s);
+    else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
     if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
     if (c.terrain === 'rock') drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, px, py, s);
@@ -1056,6 +1223,19 @@ function buildBackground() {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
     }
+  }
+}
+
+// Autumn: a few fallen leaves
+function drawLeaves(g, c, px, py, s) {
+  const r = rng(c.seed + 0.3);
+  const cols = ['#d35400', '#e67e22', '#c0392b', '#f1c40f'];
+  for (let k = 0; k < 3; k++) {
+    g.save();
+    g.translate(px + s * (0.15 + r() * 0.7), py + s * (0.15 + r() * 0.7)); g.rotate(r() * 6);
+    g.fillStyle = cols[Math.floor(r() * cols.length)];
+    g.beginPath(); g.ellipse(0, 0, s * 0.045, s * 0.022, 0, 0, 7); g.fill();
+    g.restore();
   }
 }
 
@@ -1075,9 +1255,16 @@ function drawFlower(g, c, px, py, s) {
 function isWater(x, y) { const c = cellAt(x, y); return c && c.terrain === 'water'; }
 
 function drawWaterBase(g, c, px, py, s) {
+  const th = theme();
   const grad = g.createLinearGradient(px, py, px + s, py + s);
-  grad.addColorStop(0, '#3f97d8'); grad.addColorStop(1, '#2a6fae');
+  grad.addColorStop(0, th.water[0]); grad.addColorStop(1, th.water[1]);
   g.fillStyle = grad; g.fillRect(px, py, s, s);
+  if (th.ice) {
+    // a few thin ice floes (it is still water: only bridges can be built here)
+    const r = rng(c.seed + 0.7);
+    g.fillStyle = 'rgba(235,245,255,.55)';
+    for (let k = 0; k < 2; k++) { g.beginPath(); g.ellipse(px + s * (0.25 + r() * 0.5), py + s * (0.25 + r() * 0.5), s * 0.1, s * 0.05, r() * 3, 0, 7); g.fill(); }
+  }
   // Sunken edges where the water meets land: dark inner shadow + light bank
   for (let side = 0; side < 4; side++) {
     if (isWater(c.x + DX[side], c.y + DY[side])) continue;
@@ -1094,7 +1281,7 @@ function drawWaterBase(g, c, px, py, s) {
     if (side === S) g.fillRect(px, py + s - band, s, band);
     if (side === W) g.fillRect(px, py, band, s);
     if (side === E) g.fillRect(px + s - band, py, band, s);
-    g.fillStyle = '#d8c99b';
+    g.fillStyle = th.bank;
     const lip = Math.max(2, s * 0.03);
     if (side === N) g.fillRect(px, py, s, lip);
     if (side === S) g.fillRect(px, py + s - lip, s, lip);
@@ -1112,6 +1299,10 @@ function drawBoulder(g, x, y, rx, ry, s) {
   g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
   g.strokeStyle = 'rgba(60,65,70,.35)'; g.lineWidth = Math.max(1, s * 0.012);
   g.beginPath(); g.moveTo(x - rx * 0.2, y - ry * 0.1); g.lineTo(x + rx * 0.25, y + ry * 0.35); g.stroke();
+  if (theme().snow && rx > s * 0.1) {
+    g.fillStyle = 'rgba(250,252,255,.95)';
+    g.beginPath(); g.ellipse(x - rx * 0.15, y - ry * 0.45, rx * 0.65, ry * 0.4, -0.2, 0, 7); g.fill();
+  }
 }
 
 function drawRock(g, c, px, py, s) {
@@ -1134,14 +1325,23 @@ function drawTreeBase(g, px, py, s) {
 
 // Tree canopy is drawn above everything on the ground so it looks tall
 function drawTreeTop(c, px, py) {
-  const s = CS, r = rng(c.seed + 0.9);
+  drawCanopy(ctx, c.seed, px, py, CS, theme());
+}
+
+// Tree canopy on any canvas (also used for the theme previews in the shop)
+function drawCanopy(g, seed, px, py, s, th) {
+  const r = rng(seed + 0.9);
   const blobs = [[0.5, 0.4, 0.3], [0.36 + r() * 0.06, 0.48, 0.18], [0.62, 0.32 + r() * 0.06, 0.18]];
   for (const [bx, by, br] of blobs) {
     const x = px + bx * s, y = py + by * s, rad = br * s;
-    const grad = ctx.createRadialGradient(x - rad * 0.4, y - rad * 0.45, rad * 0.1, x, y, rad);
-    grad.addColorStop(0, '#9be36b'); grad.addColorStop(0.55, '#3fa34d'); grad.addColorStop(1, '#1f6b2e');
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill();
+    const grad = g.createRadialGradient(x - rad * 0.4, y - rad * 0.45, rad * 0.1, x, y, rad);
+    grad.addColorStop(0, th.canopy[0]); grad.addColorStop(0.55, th.canopy[1]); grad.addColorStop(1, th.canopy[2]);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
+    if (th.snow) {
+      g.fillStyle = 'rgba(250,252,255,.92)';
+      g.beginPath(); g.ellipse(x - rad * 0.2, y - rad * 0.35, rad * 0.6, rad * 0.38, -0.3, 0, 7); g.fill();
+    }
   }
 }
 
@@ -1408,83 +1608,87 @@ function drawCoin(cx, cy, k) {
 }
 
 // ----- Train -----
-function drawCar(d, kind, color, loaded = false) {
-  const p = poseAt(d);
-  if (p.hidden) return;
-  const s = CS;
+// One car (locomotive or wagon) centred at (x, y) on canvas g, heading ang, cell size s.
+// pal = [light, mid, dark, trim] colours from the shop.
+function drawCarAt(g, x, y, ang, s, kind, pal, loaded = false) {
   const L = s * 0.62, Wd = s * 0.38;
   // shadow on the ground (offset in world space, not rotated with the car)
-  ctx.save();
-  ctx.translate(p.x * s + s * SH.x * 2, p.y * s + s * SH.y * 2);
-  ctx.rotate(p.ang);
-  ctx.fillStyle = 'rgba(0,0,0,.28)';
-  roundRect(-L / 2, -Wd / 2, L, Wd, s * 0.07); ctx.fill();
-  ctx.restore();
+  g.save();
+  g.translate(x + s * SH.x * 2, y + s * SH.y * 2);
+  g.rotate(ang);
+  g.fillStyle = 'rgba(0,0,0,.28)';
+  roundRectPath(g, -L / 2, -Wd / 2, L, Wd, s * 0.07); g.fill();
+  g.restore();
 
-  ctx.save();
-  ctx.translate(p.x * s, p.y * s);
-  ctx.rotate(p.ang);
+  g.save();
+  g.translate(x, y);
+  g.rotate(ang);
   // wheels peeking out
-  ctx.fillStyle = '#1b1b1b';
-  for (const wx of [-0.3, 0, 0.3]) for (const sy of [-1, 1]) ctx.fillRect(wx * L - L * 0.07, sy * Wd / 2 - (sy < 0 ? Wd * 0.08 : 0), L * 0.14, Wd * 0.08);
+  g.fillStyle = '#1b1b1b';
+  for (const wx of [-0.3, 0, 0.3]) for (const sy of [-1, 1]) g.fillRect(wx * L - L * 0.07, sy * Wd / 2 - (sy < 0 ? Wd * 0.08 : 0), L * 0.14, Wd * 0.08);
   // chassis
-  ctx.fillStyle = '#2b2b2b';
-  roundRect(-L / 2, -Wd * 0.44, L, Wd * 0.88, s * 0.04); ctx.fill();
+  g.fillStyle = '#2b2b2b';
+  roundRectPath(g, -L / 2, -Wd * 0.44, L, Wd * 0.88, s * 0.04); g.fill();
   // light direction across the car (top-left in world -> depends on heading)
-  const lightSide = Math.sin(p.ang + Math.PI / 4) > 0 ? -1 : 1; // which long side faces the light
+  const lightSide = Math.sin(ang + Math.PI / 4) > 0 ? -1 : 1; // which long side faces the light
   const across = (c0, c1, c2, y0, y1) => {
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    if (lightSide < 0) { g.addColorStop(0, c0); g.addColorStop(0.35, c1); g.addColorStop(1, c2); }
-    else { g.addColorStop(0, c2); g.addColorStop(0.65, c1); g.addColorStop(1, c0); }
-    return g;
+    const gr = g.createLinearGradient(0, y0, 0, y1);
+    if (lightSide < 0) { gr.addColorStop(0, c0); gr.addColorStop(0.35, c1); gr.addColorStop(1, c2); }
+    else { gr.addColorStop(0, c2); gr.addColorStop(0.65, c1); gr.addColorStop(1, c0); }
+    return gr;
   };
   if (kind === 'loco') {
     // boiler (a cylinder seen from above)
-    ctx.fillStyle = across('#ff8a75', '#d63c2a', '#6e1a12', -Wd * 0.36, Wd * 0.36);
-    roundRect(-L * 0.08, -Wd * 0.36, L * 0.56, Wd * 0.72, Wd * 0.2); ctx.fill();
-    ctx.fillStyle = 'rgba(241,196,15,.85)';
-    for (const bx of [0.08, 0.28]) ctx.fillRect(bx * L, -Wd * 0.36, L * 0.03, Wd * 0.72);
+    g.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.36, Wd * 0.36);
+    roundRectPath(g, -L * 0.08, -Wd * 0.36, L * 0.56, Wd * 0.72, Wd * 0.2); g.fill();
+    g.fillStyle = 'rgba(241,196,15,.85)';
+    for (const bx of [0.08, 0.28]) g.fillRect(bx * L, -Wd * 0.36, L * 0.03, Wd * 0.72);
     // smokebox front
-    ctx.fillStyle = across('#777', '#333', '#111', -Wd * 0.36, Wd * 0.36);
-    roundRect(L * 0.4, -Wd * 0.36, L * 0.1, Wd * 0.72, Wd * 0.12); ctx.fill();
+    g.fillStyle = across('#777', '#333', '#111', -Wd * 0.36, Wd * 0.36);
+    roundRectPath(g, L * 0.4, -Wd * 0.36, L * 0.1, Wd * 0.72, Wd * 0.12); g.fill();
     // dome and chimney
-    const dome = ctx.createRadialGradient(L * 0.14 - Wd * 0.05, -Wd * 0.06, 1, L * 0.16, 0, Wd * 0.14);
+    const dome = g.createRadialGradient(L * 0.14 - Wd * 0.05, -Wd * 0.06, 1, L * 0.16, 0, Wd * 0.14);
     dome.addColorStop(0, '#fff3b0'); dome.addColorStop(1, '#b7950b');
-    ctx.fillStyle = dome; ctx.beginPath(); ctx.arc(L * 0.16, 0, Wd * 0.13, 0, 7); ctx.fill();
-    const ch = ctx.createRadialGradient(L * 0.33 - Wd * 0.06, -Wd * 0.06, 1, L * 0.34, 0, Wd * 0.19);
+    g.fillStyle = dome; g.beginPath(); g.arc(L * 0.16, 0, Wd * 0.13, 0, 7); g.fill();
+    const ch = g.createRadialGradient(L * 0.33 - Wd * 0.06, -Wd * 0.06, 1, L * 0.34, 0, Wd * 0.19);
     ch.addColorStop(0, '#888'); ch.addColorStop(1, '#111');
-    ctx.fillStyle = ch; ctx.beginPath(); ctx.arc(L * 0.34, 0, Wd * 0.18, 0, 7); ctx.fill();
-    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(L * 0.34, 0, Wd * 0.09, 0, 7); ctx.fill();
+    g.fillStyle = ch; g.beginPath(); g.arc(L * 0.34, 0, Wd * 0.18, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(L * 0.34, 0, Wd * 0.09, 0, 7); g.fill();
     // cab: walls + raised roof
-    ctx.fillStyle = '#7b241c';
-    roundRect(-L / 2, -Wd * 0.46, L * 0.44, Wd * 0.92, s * 0.03); ctx.fill();
-    ctx.fillStyle = across('#6b6b6b', '#2e2e2e', '#111', -Wd * 0.42, Wd * 0.42);
-    roundRect(-L / 2 + L * 0.03, -Wd * 0.4, L * 0.38, Wd * 0.8, s * 0.03); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-L / 2 + L * 0.05, 0); ctx.lineTo(-L / 2 + L * 0.39, 0); ctx.stroke();
+    g.fillStyle = pal[3];
+    roundRectPath(g, -L / 2, -Wd * 0.46, L * 0.44, Wd * 0.92, s * 0.03); g.fill();
+    g.fillStyle = across('#6b6b6b', '#2e2e2e', '#111', -Wd * 0.42, Wd * 0.42);
+    roundRectPath(g, -L / 2 + L * 0.03, -Wd * 0.4, L * 0.38, Wd * 0.8, s * 0.03); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-L / 2 + L * 0.05, 0); g.lineTo(-L / 2 + L * 0.39, 0); g.stroke();
     // lamp with glow
-    const glow = ctx.createRadialGradient(L / 2, 0, 0, L / 2, 0, Wd * 0.5);
+    const glow = g.createRadialGradient(L / 2, 0, 0, L / 2, 0, Wd * 0.5);
     glow.addColorStop(0, 'rgba(255,245,170,.9)'); glow.addColorStop(1, 'rgba(255,245,170,0)');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(L / 2, 0, Wd * 0.5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(L / 2, 0, Wd * 0.09, 0, 7); ctx.fill();
+    g.fillStyle = glow; g.beginPath(); g.arc(L / 2, 0, Wd * 0.5, 0, 7); g.fill();
+    g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(L / 2, 0, Wd * 0.09, 0, 7); g.fill();
   } else {
-    const pal = color === 'blue' ? ['#8cc9f0', '#2e86c1', '#154360', '#1b4f72'] : ['#ffd27a', '#f39c12', '#7e5109', '#9c640c'];
-    ctx.fillStyle = pal[3];
-    roundRect(-L * 0.48, -Wd * 0.46, L * 0.96, Wd * 0.92, s * 0.04); ctx.fill();
+    g.fillStyle = pal[3];
+    roundRectPath(g, -L * 0.48, -Wd * 0.46, L * 0.96, Wd * 0.92, s * 0.04); g.fill();
     // windows along both sides
-    ctx.fillStyle = 'rgba(200,235,255,.85)';
-    for (let k = 0; k < 4; k++) for (const sy of [-1, 1]) ctx.fillRect(-L * 0.36 + k * L * 0.2, sy * Wd * 0.43 - Wd * 0.025, L * 0.1, Wd * 0.05);
+    g.fillStyle = 'rgba(200,235,255,.85)';
+    for (let k = 0; k < 4; k++) for (const sy of [-1, 1]) g.fillRect(-L * 0.36 + k * L * 0.2, sy * Wd * 0.43 - Wd * 0.025, L * 0.1, Wd * 0.05);
     // curved roof
-    ctx.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.38, Wd * 0.38);
-    roundRect(-L * 0.45, -Wd * 0.38, L * 0.9, Wd * 0.76, s * 0.05); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.3)';
-    ctx.fillRect(-L * 0.42, -Wd * 0.02, L * 0.84, Wd * 0.04);
+    g.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.38, Wd * 0.38);
+    roundRectPath(g, -L * 0.45, -Wd * 0.38, L * 0.9, Wd * 0.76, s * 0.05); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)';
+    g.fillRect(-L * 0.42, -Wd * 0.02, L * 0.84, Wd * 0.04);
     // roof vents
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    for (const vx of [-0.22, 0.22]) { ctx.beginPath(); ctx.arc(vx * L, 0, Wd * 0.07, 0, 7); ctx.fill(); }
+    g.fillStyle = 'rgba(0,0,0,.35)';
+    for (const vx of [-0.22, 0.22]) { g.beginPath(); g.arc(vx * L, 0, Wd * 0.07, 0, 7); g.fill(); }
     if (loaded) drawCrate(ctx, 0, 0, Wd * 0.62);
   }
-  ctx.restore();
+  g.restore();
+}
+
+function drawCar(d, kind, pal, loaded = false) {
+  const p = poseAt(d);
+  if (p.hidden) return;
+  drawCarAt(ctx, p.x * CS, p.y * CS, p.ang, CS, kind, pal, loaded);
 }
 
 function drawTrain() {
@@ -1498,11 +1702,11 @@ function drawTrain() {
   ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
   // Wagons are filled from the locomotive backwards
   const load = currentLoad();
-  for (let k = train.wagons; k >= 1; k--) drawCar(d - CAR_GAP * k, 'wagon', k % 2 ? 'orange' : 'blue', k <= load);
+  for (let k = train.wagons; k >= 1; k--) drawCar(d - CAR_GAP * k, 'wagon', wagonPalette(k), k <= load);
   // After a bridge collapse the locomotive sinks
   const sinking = run && run.ended && run.reason === 'bridge';
   if (sinking) ctx.globalAlpha = Math.max(0, 1 - run.endT / 0.7);
-  drawCar(d, 'loco');
+  drawCar(d, 'loco', equipped('loco').c);
   ctx.restore();
   const pose = poseAt(d);
   badgePose = { x: pose.x, y: pose.y, hidden: pose.hidden || sinking };
@@ -1585,11 +1789,7 @@ function draw() {
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     if (p.kind === 'smoke') {
-      const x = p.x * s, y = p.y * s, r = p.r * s * 1.3;
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-      g.addColorStop(0, `rgba(255,255,255,${a * 0.9})`); g.addColorStop(0.6, `rgba(220,225,230,${a * 0.6})`); g.addColorStop(1, 'rgba(200,205,210,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      drawPuff(ctx, p.x * s, p.y * s, p.r * s * 1.3, a, p.rgb);
     } else if (p.kind === 'label') {
       ctx.globalAlpha = Math.min(1, a * 2);
       ctx.font = `bold ${Math.round(s * 0.3)}px "Trebuchet MS", sans-serif`;
@@ -1610,6 +1810,18 @@ function draw() {
     }
   }
   ctx.restore();
+}
+
+// A puff of smoke; rgb = [r, g, b] colour from the shop (white when missing)
+function drawPuff(g, x, y, r, a, rgb = [255, 255, 255]) {
+  const [cr, cg, cb] = rgb;
+  const mid = cr > 240 && cg > 240 && cb > 240 ? [220, 225, 230] : rgb; // white smoke gets a grey edge
+  const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+  gr.addColorStop(0, `rgba(${Math.round((cr + 255) / 2)},${Math.round((cg + 255) / 2)},${Math.round((cb + 255) / 2)},${a * 0.9})`);
+  gr.addColorStop(0.6, `rgba(${mid[0]},${mid[1]},${mid[2]},${a * 0.6})`);
+  gr.addColorStop(1, `rgba(${mid[0]},${mid[1]},${mid[2]},0)`);
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
 }
 
 // ---------- Main loop ----------

@@ -45,8 +45,22 @@
 
   <section id="levelScreen" class="hidden">
     <h2>Välj bana</h2>
+    <div class="wallet-row">
+      <span id="wallet" class="wallet"></span>
+      <button id="btnShop" class="small shop">🛒 Butik</button>
+    </div>
     <div id="levelGrid"></div>
     <button id="btnReset" class="small subtle">Börja om från början</button>
+  </section>
+
+  <section id="shopScreen" class="hidden">
+    <div class="shop-head">
+      <button id="btnShopBack" class="small">← Banor</button>
+      <h2>Butik</h2>
+      <span id="shopWallet" class="wallet"></span>
+    </div>
+    <p class="shop-help">Ta mynt på banorna och köp nya färger. Mynten på en bana kan du bara få en gång.</p>
+    <div id="shopList"></div>
   </section>
 
   <div id="overlay" class="hidden">
@@ -55,6 +69,7 @@
       <h2 id="ovTitle"></h2>
       <div id="ovStars"></div>
       <p id="ovText"></p>
+      <p id="ovExtra"></p>
       <div id="ovButtons"></div>
     </div>
   </div>

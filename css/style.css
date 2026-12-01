@@ -147,6 +147,27 @@ main {
 .level-btn.freight .tag { color: #1f618d; }
 .level-btn.locked .num { color: #999; }
 
+/* Wallet and shop */
+.wallet-row { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 6px; }
+.wallet { font-size: 20px; font-weight: bold; color: #7a5a00; background: #fff6cc; border-radius: 12px; padding: 6px 14px; }
+button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
+#shopScreen { max-width: 960px; margin: 24px auto; padding: 0 12px; }
+.shop-head { display: flex; align-items: center; gap: 16px; }
+.shop-head h2 { flex: 1; margin: 0; text-align: center; font-size: 28px; }
+.shop-help { text-align: center; color: #666; margin: 10px 0 4px; }
+#shopList h3 { margin: 22px 0 10px; font-size: 22px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.shop-item { background: #fff; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 4px 0 #ccc; border: 3px solid transparent; }
+.shop-item.active { border-color: #27ae60; }
+.shop-item canvas { width: 100%; aspect-ratio: 240 / 150; border-radius: 10px; display: block; }
+.shop-name { font-weight: bold; margin: 8px 0; font-size: 16px; }
+.shop-item button { width: 100%; padding: 8px; font-size: 16px; color: #fff; }
+.shop-item button.buy { background: #f39c12; box-shadow: 0 3px 0 #b9770e; }
+.shop-item button.use { background: #2980b9; box-shadow: 0 3px 0 #1f618d; }
+.shop-item button.chosen { background: #27ae60; box-shadow: 0 3px 0 #1e8449; opacity: 1; }
+#ovExtra { font-size: 17px; font-weight: bold; color: #b9770e; margin: 0; }
+#ovExtra:empty { display: none; }
+
 /* Overlay */
 #overlay {
   position: fixed;
@@ -225,6 +246,10 @@ main {
   .help { margin-top: 8px; }
 
   #levelScreen { margin: 16px auto; padding: 0 10px; }
+  #shopScreen { margin: 12px auto; }
+  .shop-head h2 { font-size: 22px; }
+  .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .wallet { font-size: 17px; }
   #levelGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .level-btn { padding: 12px 4px; font-size: 14px; }
   .level-btn .num { font-size: 26px; }
