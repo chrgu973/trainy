@@ -40,7 +40,7 @@ function exitFor(p, entry) {
 }
 
 // ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices add up to 60 = every coin in the game (30 levels x 2), so a player who takes all coins can own everything.
+// Prices add up to 70 = every coin in the game (35 levels x 2), so a player who takes all coins can own everything.
 // When levels are added, add items so the totals match again.
 // Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
 // smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
@@ -49,6 +49,7 @@ const WAGON_PAL = {
   green: ['#a9eea0', '#2ecc71', '#145a32', '#1d8348'], yellow: ['#fff3a0', '#f4d03f', '#7d6608', '#9a7d0a'],
   pink: ['#ffc4dd', '#f06292', '#7a1f45', '#a93266'], purple: ['#d7b4f0', '#9b59b6', '#4a235a', '#6c3483'],
   red: ['#ff9f94', '#e74c3c', '#78281f', '#922b21'], white: ['#ffffff', '#eef1f2', '#99a3a4', '#b3b6b7'],
+  gold: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'], silver: ['#ffffff', '#bdc3c7', '#5d6d7e', '#7f8c8d'],
 };
 const SHOP = [
   { cat: 'loco', title: 'Lok', items: [
@@ -57,18 +58,21 @@ const SHOP = [
     { id: 'loco-green', name: 'Grönt lok', price: 3, c: ['#a9eea0', '#27ae60', '#0e4d27', '#145a32'] },
     { id: 'loco-purple', name: 'Lila lok', price: 4, c: ['#e0b8f5', '#8e44ad', '#3d1450', '#4a235a'] },
     { id: 'loco-gold', name: 'Guldlok', price: 8, c: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'] },
+    { id: 'loco-black', name: 'Svart lok', price: 4, c: ['#8395a7', '#2c3e50', '#0b0f14', '#1b1b1b'] },
   ] },
   { cat: 'wagon', title: 'Vagnar', items: [
     { id: 'wagon-classic', name: 'Orange och blå', price: 0, c: ['orange', 'blue'] },
     { id: 'wagon-green', name: 'Grön och gul', price: 3, c: ['green', 'yellow'] },
     { id: 'wagon-pink', name: 'Rosa och lila', price: 3, c: ['pink', 'purple'] },
     { id: 'wagon-redwhite', name: 'Röd och vit', price: 4, c: ['red', 'white'] },
+    { id: 'wagon-goldsilver', name: 'Guld och silver', price: 4, c: ['gold', 'silver'] },
     { id: 'wagon-rainbow', name: 'Regnbåge', price: 6, c: ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] },
   ] },
   { cat: 'smoke', title: 'Rök', items: [
     { id: 'smoke-white', name: 'Vit rök', price: 0, c: [255, 255, 255] },
     { id: 'smoke-pink', name: 'Rosa rök', price: 2, c: [255, 140, 200] },
     { id: 'smoke-blue', name: 'Blå rök', price: 2, c: [120, 190, 255] },
+    { id: 'smoke-green', name: 'Grön rök', price: 2, c: [130, 225, 140] },
     { id: 'smoke-rainbow', name: 'Regnbågsrök', price: 5, c: 'rainbow' },
   ] },
   { cat: 'theme', title: 'Tema', items: [
@@ -418,11 +422,11 @@ function buildLevelGrid() {
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
     const locked = !isUnlocked(i);
-    const group = i >= 18 ? 'freight' : i >= 12 ? 'expert' : '';
+    const group = i >= 30 ? 'master' : i >= 18 ? 'freight' : i >= 12 ? 'expert' : '';
     b.className = 'level-btn' + (locked ? ' locked' : '') + (group ? ' ' + group : '');
     const st = starsFor(i);
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
-      (group ? `<span class="tag">${group === 'expert' ? 'Expert' : 'Godståg'}</span>` : '') +
+      (group ? `<span class="tag">${{ expert: 'Expert', freight: 'Godståg', master: 'Mästare' }[group]}</span>` : '') +
       `<span class="stars">${locked ? '' : '⭐'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     b.disabled = locked;
     b.addEventListener('click', () => { Sound.init(); loadLevel(i); });

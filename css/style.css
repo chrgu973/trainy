@@ -145,6 +145,9 @@ main {
 .level-btn.freight { box-shadow: 0 4px 0 #1f618d; }
 .level-btn.freight .num { color: #1f618d; }
 .level-btn.freight .tag { color: #1f618d; }
+.level-btn.master { box-shadow: 0 4px 0 #1b1b1b; background: #fdf6e3; }
+.level-btn.master .num { color: #b9770e; }
+.level-btn.master .tag { color: #1b1b1b; font-weight: bold; }
 .level-btn.locked .num { color: #999; }
 
 /* Wallet and shop */
