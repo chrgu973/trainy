@@ -1,8 +1,12 @@
 // Level verifier: checks that every level is solvable and that all coins can be
 // collected with exactly the pieces given in `inv`.
+// Rules mirrored from js/game.js: bridges only on water (and only bridges on water),
+// `deliver: n` = the train must reach the goal carrying at least n crates,
+// a bridge collapses under a train heavier than its max, load stations change the load.
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
-const LEVELS = require(path.resolve(process.argv[2] || 'js/levels.js'));
+const MAIN = require.main === module;
+const LEVELS = MAIN ? require(path.resolve(process.argv[2] || 'js/levels.js')) : [];
 const ONLY = process.argv[3] ? process.argv[3].split(',').map(Number) : null;
 const JSON_OUT = process.argv[4] === 'json';
 
@@ -11,8 +15,12 @@ const DIRS = { N: 0, E: 1, S: 2, W: 3 };
 const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
   '1': ['curve', 0], '2': ['curve', 1], '3': ['curve', 2], '4': ['curve', 3] };
 
+// Bridges are straight pieces; the value is the heaviest train they carry.
+const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
+const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge'];
+
 function conns(p) {
-  if (p.type === 'straight') return [[p.o, p.o + 2]];
+  if (p.type === 'straight' || BRIDGE_MAX[p.type]) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[0, 2], [1, 3]];
 }
@@ -45,10 +53,26 @@ function solve(L, inv, nodeLimit = 3e7) {
   (L.switches || []).forEach((s, k) => {
     switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b] });
   });
+  // Load stations: cell index -> { ns, delta }
+  const cargo = new Map();
+  for (const cg of (L.cargo || [])) {
+    if (!['load', 'unload'].includes(cg.kind) || !['NS', 'EW'].includes(cg.axis)) throw new Error(`${L.name}: bad cargo config ${JSON.stringify(cg)}`);
+    const i = cg.at[1] * W + cg.at[0];
+    if (L.map[cg.at[1]][cg.at[0]] !== 'L') throw new Error(`${L.name}: cargo config at ${cg.at} is not on an L cell`);
+    cargo.set(i, { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
+  }
   for (let i = 0; i < cells.length; i++) {
     if (cells[i].ch === 'O' && !portals.has(i)) throw new Error(`${L.name}: tunnel cell without pair at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'Y' && !switches.has(i)) throw new Error(`${L.name}: switch cell without config at ${i % W},${Math.floor(i / W)}`);
+    if (cells[i].ch === 'L' && !cargo.has(i)) throw new Error(`${L.name}: load station without config at ${i % W},${Math.floor(i / W)}`);
   }
+  for (const k of Object.keys(inv)) if (!PIECE_KEYS.includes(k)) throw new Error(`${L.name}: unknown piece type '${k}' in inv`);
+  const train = { wagons: 2, load: 0, ...(L.train || {}) };
+  if (train.load < 0 || train.load > train.wagons) throw new Error(`${L.name}: train load must be between 0 and the number of wagons`);
+  const deliver = L.deliver || 0;
+  if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
+  let load = train.load;
+  const weight = () => 1 + train.wagons + load;
   const sd = DIRS[L.start], gs = DIRS[L.goal];
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0 };
   const placed = new Map();
@@ -62,6 +86,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     const i = ny * W + nx, c = cells[i];
     if (c.ch === 'B') {
       if (entry !== gs) return;
+      if (load < deliver) return; // must arrive with enough crates
       const n = got.size;
       if (res.anyMin === null || used < res.anyMin) res.anyMin = used;
       if (n > res.maxCoins || (n === res.maxCoins && used < res.best.used)) {
@@ -72,9 +97,9 @@ function solve(L, inv, nodeLimit = 3e7) {
       }
       return;
     }
-    const rem = left.straight + left.curve + left.cross;
+    const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 > rem + 2) return;
-    const key = i * 4 + entry + ':' + swState;
+    const key = i * 4 + entry + ':' + swState + ':' + load;
     if (seen.has(key)) return;
     seen.add(key);
     const withCoin = (c.ch === 'c' && !got.has(i)) ? new Set([...got, i]) : got;
@@ -99,15 +124,29 @@ function solve(L, inv, nodeLimit = 3e7) {
         }
         return;
       }
+      if (c.ch === 'L') {
+        const cg = cargo.get(i);
+        if ((entry % 2 === 0) !== cg.ns) return;
+        const before = load;
+        load = Math.max(0, Math.min(train.wagons, load + cg.delta));
+        rec(nx, ny, (entry + 2) % 4, got, used, seen);
+        load = before;
+        return;
+      }
       const p = c.fixed || placed.get(i);
       if (p) {
+        if (BRIDGE_MAX[p.type] && weight() > BRIDGE_MAX[p.type]) return; // collapses
         const ex = exitFor(p, entry);
         if (ex >= 0) rec(nx, ny, ex, withCoin, used, seen);
         return;
       }
       if (!'.c~'.includes(c.ch)) return;
-      const opts = [['straight', entry % 2 === 0 ? 0 : 1, (entry + 2) % 4]];
-      if (c.ch !== '~') {
+      const so = entry % 2 === 0 ? 0 : 1;
+      const opts = [];
+      if (c.ch === '~') {
+        for (const b of ['woodBridge', 'steelBridge']) if (weight() <= BRIDGE_MAX[b]) opts.push([b, so, (entry + 2) % 4]);
+      } else {
+        opts.push(['straight', so, (entry + 2) % 4]);
         for (const ex of [(entry + 1) % 4, (entry + 3) % 4]) {
           opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
         }
@@ -126,6 +165,9 @@ function solve(L, inv, nodeLimit = 3e7) {
   rec(start[0], start[1], sd, new Set(), 0, new Set());
   return res;
 }
+
+module.exports = { solve };
+if (!MAIN) return;
 
 if (JSON_OUT) {
   console.log(JSON.stringify(LEVELS.map((L) => solve(L, L.inv).best.placed)));
@@ -147,6 +189,15 @@ LEVELS.forEach((L, k) => {
     extra += ` | without tunnels/switches: ${r2.anyMin === null ? 'unsolvable' : r2.maxCoins + ' coins'}`;
     const r3 = solve(L, { ...L.inv, cross: 0, straight: L.inv.straight + 2, curve: L.inv.curve + 2 }, 5e6);
     extra += ` | without crossing: ${r3.anyMin === null ? 'unsolvable' : r3.maxCoins + ' coins'}`;
+  }
+  if (L.cargo) {
+    // Diagnostics: is loading/unloading actually needed? Load stations become plain track.
+    const flat = { ...L, cargo: undefined, map: L.map.map((row, y) => [...row].map((ch, x) => {
+      if (ch !== 'L') return ch;
+      return L.cargo.find((cg) => cg.at[0] === x && cg.at[1] === y).axis === 'NS' ? '|' : '-';
+    }).join('')) };
+    const r4 = solve(flat, L.inv, 5e6);
+    extra += ` | without load changes: ${r4.anyMin === null ? 'unsolvable' : r4.maxCoins + ' coins'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

@@ -117,6 +117,9 @@ main {
   .help-touch { display: block; }
 }
 #coinInfo { margin-top: 10px; font-size: 16px; text-align: center; }
+#trainInfo { margin-top: 6px; font-size: 16px; text-align: center; }
+#trainInfo small { display: block; font-size: 12px; color: #777; }
+#trainInfo small.deliver { font-size: 14px; color: #6e4318; font-weight: bold; margin-top: 2px; }
 
 /* Level select */
 #levelScreen { max-width: 960px; margin: 30px auto; text-align: center; }
@@ -139,6 +142,9 @@ main {
 .level-btn.expert { box-shadow: 0 4px 0 #6c3483; }
 .level-btn.expert .num { color: #6c3483; }
 .level-btn .tag { display: block; font-size: 11px; color: #6c3483; text-transform: uppercase; margin-top: 2px; }
+.level-btn.freight { box-shadow: 0 4px 0 #1f618d; }
+.level-btn.freight .num { color: #1f618d; }
+.level-btn.freight .tag { color: #1f618d; }
 .level-btn.locked .num { color: #999; }
 
 /* Overlay */
@@ -215,6 +221,7 @@ main {
   .actions button.big { flex: 1; margin: 0; padding: 12px; font-size: 22px; }
   .actions button.small { flex: 0 0 auto; }
   #coinInfo { margin-top: 8px; }
+  #trainInfo { margin-top: 4px; }
   .help { margin-top: 8px; }
 
   #levelScreen { margin: 16px auto; padding: 0 10px; }

@@ -12,9 +12,13 @@ const FIXED = {
   '-': { type: 'straight', o: 1 }, '|': { type: 'straight', o: 0 }, '+': { type: 'cross', o: 0 },
   '1': { type: 'curve', o: 0 }, '2': { type: 'curve', o: 1 }, '3': { type: 'curve', o: 2 }, '4': { type: 'curve', o: 3 },
 };
-const PIECE_TYPES = ['straight', 'curve', 'cross'];
-const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning' };
-const ORIENTS = { straight: 2, curve: 4, cross: 1 };
+const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge'];
+const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro' };
+const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2 };
+// Bridges are straight pieces that go only on water (and water takes only bridges).
+// The value is the heaviest train the bridge carries. Train weight = 1 (loco) + wagons + load.
+const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
+const isBridge = (t) => t in BRIDGE_MAX;
 
 const TRAIN_SPEED = 2.0;   // cells per second
 const CAR_GAP = 0.72;      // distance between car centres (cells)
@@ -23,7 +27,7 @@ const SAVE_KEY = 'tagbanan-save-v1';
 // ---------- Track geometry ----------
 // straight o: 0 = N-S, 1 = E-W. curve o: connects side o and side o+1. cross: both straights.
 function connections(p) {
-  if (p.type === 'straight') return [[p.o, p.o + 2]];
+  if (p.type === 'straight' || isBridge(p.type)) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[N, S], [E, W]];
 }
@@ -39,7 +43,11 @@ function exitFor(p, entry) {
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && Array.isArray(s.stars)) return s;
+    if (s && Array.isArray(s.stars)) {
+      // Levels added after a player finished the old last level: keep them unlocked.
+      s.stars.forEach((st, i) => { if (st > 0) s.unlocked = Math.max(s.unlocked || 1, i + 2); });
+      return s;
+    }
   } catch (e) { /* ignore */ }
   return { unlocked: 1, stars: [], sound: true };
 }
@@ -97,6 +105,8 @@ const Sound = {
   },
   chug() { this.noise(0.08, 0.05, 0, 700); },
   crash() { this.noise(0.6, 0.35, 0, 900); this.tone(200, 0.5, 'sawtooth', 0.08, 0, 60); },
+  cargo(delta) { this.tone(delta > 0 ? 220 : 330, 0.12, 'square', 0.07); this.tone(delta > 0 ? 330 : 220, 0.12, 'square', 0.07, 0.1); },
+  splash() { this.noise(0.9, 0.3, 0, 600); this.tone(500, 0.6, 'sine', 0.1, 0.05, 90); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.14, i * 0.12)); },
 };
 
@@ -113,7 +123,7 @@ let cells = [];            // parsed cells
 let startCell = null, goalCell = null, startDir = E, goalSide = W;
 let placed = new Map();    // cell index -> { type, o }
 let selected = 'straight';
-const ghostO = { straight: 1, curve: 0, cross: 0 };
+const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1 };
 let hover = null;          // { x, y }
 let mode = 'build';        // 'build' | 'run' | 'result'
 let run = null;            // active run data
@@ -123,6 +133,11 @@ let time = 0;
 let errorFlash = null;     // { idx, t } cell flashing red
 let portals = new Map();   // cell index -> { side, to: [x, y], outDir, color }
 let switches = new Map();  // cell index -> { k, stem, a, b }
+let cargoAt = new Map();   // cell index -> { ns, delta }  load (+1) / unload (-1) stations
+let train = { wagons: 2, load: 0 };
+let deliver = 0;           // crates the train must bring to the goal
+let badgePulse = -10;      // time the weight badge last changed (for a little pop)
+let badgePose = null;      // where to draw the weight badge this frame
 const TUNNEL_COLORS = ['#8e44ad', '#e67e22', '#16a085', '#c0392b'];
 
 // ---------- Level loading ----------
@@ -145,6 +160,7 @@ function loadLevel(i) {
       else if (ch === 'B') { c.station = 'goal'; goalCell = c; }
       else if (ch === 'O') c.portal = true;
       else if (ch === 'Y') c.sw = true;
+      else if (ch === 'L') c.cargo = true;
       else if (FIXED[ch]) c.fixed = { ...FIXED[ch] };
       cells.push(c);
     }
@@ -158,10 +174,16 @@ function loadLevel(i) {
   (L.switches || []).forEach((sw, k) => {
     switches.set(sw.at[1] * cols + sw.at[0], { k, stem: DIR[sw.stem], a: DIR[sw.a], b: DIR[sw.b], merge: !!sw.merge });
   });
+  cargoAt = new Map();
+  (L.cargo || []).forEach((cg) => {
+    cargoAt.set(cg.at[1] * cols + cg.at[0], { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
+  });
+  train = { wagons: 2, load: 0, ...(L.train || {}) };
+  deliver = L.deliver || 0;
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   placed = new Map();
-  selected = L.inv.straight > 0 ? 'straight' : (L.inv.curve > 0 ? 'curve' : 'cross');
+  selected = PIECE_TYPES.find((t) => invCount(t) > 0) || 'straight';
   mode = 'build';
   run = null;
   particles = [];
@@ -211,11 +233,22 @@ function usedCount(type) {
   for (const p of placed.values()) if (p.type === type) n++;
   return n;
 }
-const leftCount = (type) => L.inv[type] - usedCount(type);
+const invCount = (type) => L.inv[type] || 0;
+const leftCount = (type) => invCount(type) - usedCount(type);
 
 function canBuildOn(c) {
-  return c && !c.fixed && !c.station && !c.portal && !c.sw && (c.terrain === 'grass' || c.terrain === 'water');
+  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && (c.terrain === 'grass' || c.terrain === 'water');
 }
+// Bridges only on water, and only bridges on water
+const fitsTerrain = (type, c) => isBridge(type) === (c.terrain === 'water');
+
+// Load right now: changes during a run when the train passes load stations
+function currentLoad() {
+  let l = train.load;
+  if (run && run.loadEvents) for (const ev of run.loadEvents) if (run.dist >= ev.d) l = ev.load;
+  return l;
+}
+const trainWeight = () => 1 + train.wagons + currentLoad();
 
 // ---------- UI ----------
 function showScreen(which) {
@@ -228,7 +261,7 @@ function buildPieceButtons() {
   const box = $('pieces');
   box.innerHTML = '';
   PIECE_TYPES.forEach((t, k) => {
-    if (L.inv[t] <= 0) return;
+    if (invCount(t) <= 0) return;
     const b = document.createElement('button');
     b.className = 'piece-btn';
     b.dataset.type = t;
@@ -259,7 +292,7 @@ function updateUI() {
     b.querySelector('.count').textContent = '× ' + left;
     const c2 = b.querySelector('canvas').getContext('2d');
     c2.clearRect(0, 0, 96, 96);
-    drawPiece(c2, { type: t, o: ghostO[t] }, 0, 0, 96, PLAYER_STYLE);
+    drawPieceIcon(c2, t, ghostO[t]);
   }
   const running = mode !== 'build';
   const btn = $('btnRun');
@@ -269,6 +302,14 @@ function updateUI() {
   const total = cells.filter((c) => c.coin).length;
   const got = run ? run.coinsTaken.size : 0;
   $('coinInfo').textContent = `🪙 Mynt: ${got} / ${total}`;
+  // Weight info only where it matters: levels with water or load stations
+  const ti = $('trainInfo');
+  const relevant = cells.some((c) => c.terrain === 'water' || c.cargo);
+  ti.classList.toggle('hidden', !relevant);
+  if (relevant) {
+    ti.innerHTML = `⚖️ Tågets vikt: <b>${trainWeight()}</b><small>lok 1 + ${train.wagons} vagnar + ${currentLoad()} last</small>` +
+      (deliver ? `<small class="deliver">📦 Leverera ${deliver} ${deliver === 1 ? 'låda' : 'lådor'} till målet</small>` : '');
+  }
 }
 
 function buildLevelGrid() {
@@ -277,10 +318,11 @@ function buildLevelGrid() {
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
     const locked = !UNLOCK_ALL && i + 1 > save.unlocked;
-    b.className = 'level-btn' + (locked ? ' locked' : '') + (i >= 12 ? ' expert' : '');
+    const group = i >= 18 ? 'freight' : i >= 12 ? 'expert' : '';
+    b.className = 'level-btn' + (locked ? ' locked' : '') + (group ? ' ' + group : '');
     const st = save.stars[i] || 0;
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
-      (i >= 12 ? '<span class="tag">Expert</span>' : '') +
+      (group ? `<span class="tag">${group === 'expert' ? 'Expert' : 'Godståg'}</span>` : '') +
       `<span class="stars">${locked ? '' : '⭐'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     b.disabled = locked;
     b.addEventListener('click', () => { Sound.init(); loadLevel(i); });
@@ -336,7 +378,7 @@ function tapCell(c) {
     return;
   }
   if (!canBuildOn(c)) return flashError(c);
-  if (c.terrain === 'water' && selected !== 'straight') return flashError(c);
+  if (!fitsTerrain(selected, c)) return flashError(c);
   if (leftCount(selected) <= 0) return flashError(c);
   placed.set(idx, { type: selected, o: ghostO[selected] });
   Sound.place();
@@ -422,9 +464,9 @@ canvas.addEventListener('wheel', (ev) => {
 window.addEventListener('keydown', (ev) => {
   if (!L || !$('overlay').classList.contains('hidden') || $('gameScreen').classList.contains('hidden')) return;
   if (ev.key === 'r' || ev.key === 'R') { if (mode === 'build') rotateGhost(); }
-  else if (ev.key === '1' || ev.key === '2' || ev.key === '3') {
+  else if (/^[1-5]$/.test(ev.key)) {
     const t = PIECE_TYPES[+ev.key - 1];
-    if (L.inv[t] > 0) { selected = t; updateUI(); }
+    if (invCount(t) > 0) { selected = t; updateUI(); }
   } else if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); toggleRun(); }
 });
 
@@ -454,18 +496,24 @@ function simulate() {
   let x = startCell.x, y = startCell.y, dir = startDir;
   const seen = new Map();
   const swState = (L.switches || []).map(() => 0);
+  let load = train.load;
+  const weight = () => 1 + train.wagons + load;
   for (let guard = 0; guard < 2000; guard++) {
     const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
     const c = cellAt(nx, ny);
     const fail = (reason) => ({ segs, result: 'crash', reason, at: { x: x + 0.5 + DX[dir] * 0.5, y: y + 0.5 + DY[dir] * 0.5 } });
     if (!c) return fail('offmap');
     if (c.station === 'goal') {
-      if (entry === goalSide) { segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' }); return { segs, result: 'win' }; }
+      if (entry === goalSide) {
+        segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
+        if (load < deliver) return { segs, result: 'crash', reason: 'delivery', soft: true, at: { x: nx + 0.5, y: ny + 0.5 }, load };
+        return { segs, result: 'win' };
+      }
       return fail('wrongside');
     }
     if (c.station === 'start') return fail('nopiece');
     const idx = ny * cols + nx;
-    const key = idx * 4 + entry + ':' + swState.join('');
+    const key = idx * 4 + entry + ':' + swState.join('') + ':' + load;
     if (seen.has(key)) {
       // Endless loop: let the train go round once more so the child sees it, then stop.
       const loop = segs.slice(seen.get(key));
@@ -493,10 +541,24 @@ function simulate() {
       x = nx; y = ny; dir = ex;
       continue;
     }
+    if (c.cargo) {
+      const cg = cargoAt.get(idx);
+      if ((entry % 2 === 0) !== cg.ns) return fail('mismatch');
+      const before = load;
+      load = Math.max(0, Math.min(train.wagons, load + cg.delta));
+      segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', cargo: { delta: cg.delta, load, changed: load !== before } });
+      x = nx; y = ny; dir = opp(entry);
+      continue;
+    }
     const p = pieceAt(c);
     if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
     const ex = exitFor(p, entry);
     if (ex < 0) return fail('mismatch');
+    if (isBridge(p.type) && weight() > BRIDGE_MAX[p.type]) {
+      // Too heavy: the train rolls onto the bridge and it collapses
+      segs.push({ x: nx, y: ny, from: entry, kind: 'collapse' });
+      return { segs, result: 'crash', reason: 'bridge', at: { x: nx + 0.5, y: ny + 0.5 }, bridge: { idx, weight: weight(), max: BRIDGE_MAX[p.type] } };
+    }
     segs.push({ x: nx, y: ny, from: entry, to: ex, kind: 'normal' });
     x = nx; y = ny; dir = ex;
   }
@@ -517,7 +579,7 @@ function segPoint(s, t) {
   if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
   if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
   if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
-  if (s.kind === 'goal') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
+  if (s.kind === 'goal' || s.kind === 'collapse') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
   const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
   if (s.to === opp(s.from)) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   const kx = cx + 0.5 * (DX[s.from] + DX[s.to]), ky = cy + 0.5 * (DY[s.from] + DY[s.to]);
@@ -565,7 +627,9 @@ function startRun() {
   for (const s of sim.segs) cum.push(cum[cum.length - 1] + segLength(s));
   const toggles = [];
   sim.segs.forEach((s, i) => { if (s.toggle >= 0) toggles.push({ k: s.toggle, d: cum[i] + segLength(s) / 2 }); });
-  run = { ...sim, cum, toggles, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
+  const loadEvents = [];
+  sim.segs.forEach((s, i) => { if (s.cargo) loadEvents.push({ ...s.cargo, d: cum[i] + segLength(s) / 2, x: s.x, y: s.y }); });
+  run = { ...sim, cum, toggles, loadEvents, nextLoad: 0, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
   mode = 'run';
   Sound.whistle();
   updateUI();
@@ -603,11 +667,14 @@ function finishRun() {
       mismatch: 'Spåren passar inte ihop. Prova att vrida en bit.',
       wrongside: 'Tåget måste komma in på stationen från andra hållet. Titta efter pilen!',
       tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
+      bridge: r.bridge && `Bron rasade! Tåget vägde ${r.bridge.weight}, men bron klarar bara ${r.bridge.max}.`,
+      delivery: `Tåget kom fram med ${r.load} av ${deliver} ${deliver === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
     };
     const isLoop = r.result === 'loop';
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'] }[r.reason];
     showOverlay({
-      icon: isLoop ? '🔄' : '💥',
-      title: isLoop ? 'Runt, runt, runt…' : 'Krasch!',
+      icon: isLoop ? '🔄' : special ? special[0] : '💥',
+      title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
       text: isLoop ? 'Tåget åker i cirkel och kommer aldrig fram.' : msgs[r.reason],
       buttons: [{ label: 'Bygg vidare', onClick: () => stopRun() }],
     });
@@ -632,6 +699,15 @@ function updateRun(dt) {
         updateUI();
       }
     }
+    // Load stations: crates on/off when the locomotive passes the middle of the cell
+    while (run.nextLoad < run.loadEvents.length && run.dist >= run.loadEvents[run.nextLoad].d) {
+      const ev = run.loadEvents[run.nextLoad++];
+      const text = ev.changed ? (ev.delta > 0 ? '+1 låda' : '−1 låda') : (ev.delta > 0 ? 'Fullt!' : 'Tomt!');
+      const color = ev.changed ? (ev.delta > 0 ? '#1e8449' : '#ca6f1e') : '#7f8c8d';
+      particles.push({ kind: 'label', text, color, x: ev.x + 0.5, y: ev.y + 0.15, vx: 0, vy: -0.45, life: 1.4, max: 1.4 });
+      if (ev.changed) { Sound.cargo(ev.delta); badgePulse = time; } else Sound.error();
+      updateUI();
+    }
     // Smoke from the chimney
     run.chugT -= dt;
     if (run.chugT <= 0) {
@@ -643,6 +719,8 @@ function updateRun(dt) {
     if (run.dist >= run.total) {
       run.ended = true;
       if (run.result === 'win') { Sound.win(); burst(goalCell.x + 0.5, goalCell.y + 0.5, 'confetti', 60); }
+      else if (run.reason === 'bridge') { Sound.splash(); shake = 0.3; burst(run.at.x, run.at.y, 'splash', 45); }
+      else if (run.soft) Sound.error();
       else if (run.result === 'crash') { Sound.crash(); shake = 0.5; burst(run.at.x, run.at.y, 'crash', 30); }
       else Sound.error();
     }
@@ -658,9 +736,10 @@ function burst(x, y, kind, n) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 2;
     particles.push({
-      kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'confetti' ? 1.5 : 0),
-      life: 1 + Math.random() * 0.6, max: 1.6, r: kind === 'crash' ? 0.12 : 0.05,
-      color: kind === 'spark' ? '#f9e79f' : kind === 'crash' ? (Math.random() < 0.5 ? '#7f8c8d' : '#f39c12') : colors[i % colors.length],
+      kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'confetti' ? 1.5 : kind === 'splash' ? 2.2 : 0),
+      life: 1 + Math.random() * 0.6, max: 1.6, r: kind === 'crash' ? 0.12 : kind === 'splash' ? 0.04 + Math.random() * 0.05 : 0.05,
+      color: kind === 'spark' ? '#f9e79f' : kind === 'crash' ? (Math.random() < 0.5 ? '#7f8c8d' : '#f39c12') :
+        kind === 'splash' ? (Math.random() < 0.5 ? '#eaf6ff' : '#5dade2') : colors[i % colors.length],
       rot: Math.random() * 6,
     });
   }
@@ -670,6 +749,7 @@ function updateParticles(dt) {
     p.life -= dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.kind === 'confetti') { p.vy += 2.5 * dt; p.rot += dt * 8; }
+    if (p.kind === 'splash') p.vy += 5 * dt;
     if (p.kind === 'spark' || p.kind === 'crash') { p.vx *= 0.94; p.vy *= 0.94; }
     if (p.kind === 'smoke') p.r += dt * 0.12;
   }
@@ -758,11 +838,12 @@ function drawBallast(g, G, px, py, s, st, seed) {
   g.restore();
 }
 
-function drawDeck(g, G, px, py, s) {
+function drawDeck(g, G, px, py, s, type) {
   const w = s * 0.74;
   // shadow on the water
   g.fillStyle = 'rgba(0,35,70,.35)';
   if (G.horiz) g.fillRect(px, G.cy - w / 2 + s * 0.08, s, w); else g.fillRect(G.cx - w / 2 + s * 0.06, py, w, s);
+  if (type === 'steelBridge') return drawSteelDeck(g, G, px, py, s, w);
   // planks
   g.fillStyle = '#9c6b3c';
   if (G.horiz) g.fillRect(px, G.cy - w / 2, s, w); else g.fillRect(G.cx - w / 2, py, w, s);
@@ -784,6 +865,52 @@ function drawDeck(g, G, px, py, s) {
     if (G.horiz) g.fillRect(px, G.cy + side * (w / 2) - (side > 0 ? beam : 0), s, beam * 0.3);
     else g.fillRect(G.cx + side * (w / 2) - (side > 0 ? beam : 0), py, beam * 0.3, s);
   }
+}
+
+// Steel bridge: grey deck plates between two blue truss girders with rivets
+function drawSteelDeck(g, G, px, py, s, w) {
+  const across = G.horiz ? g.createLinearGradient(0, G.cy - w / 2, 0, G.cy + w / 2) : g.createLinearGradient(G.cx - w / 2, 0, G.cx + w / 2, 0);
+  across.addColorStop(0, '#95a5a6'); across.addColorStop(0.5, '#bdc3c7'); across.addColorStop(1, '#7f8c8d');
+  g.fillStyle = across;
+  if (G.horiz) g.fillRect(px, G.cy - w / 2, s, w); else g.fillRect(G.cx - w / 2, py, w, s);
+  g.strokeStyle = 'rgba(60,70,75,.45)'; g.lineWidth = Math.max(1, s * 0.01);
+  g.beginPath();
+  for (let k = 1; k < 4; k++) {
+    const t = k / 4 * s;
+    if (G.horiz) { g.moveTo(px + t, G.cy - w / 2); g.lineTo(px + t, G.cy + w / 2); }
+    else { g.moveTo(G.cx - w / 2, py + t); g.lineTo(G.cx + w / 2, py + t); }
+  }
+  g.stroke();
+  const beam = s * 0.1;
+  for (const side of [-1, 1]) {
+    const o = side * (w / 2) - (side > 0 ? beam : 0);   // beam start across the track
+    const rect = (a, b, la, lb) => (G.horiz ? g.fillRect(px + a, G.cy + b, la, lb) : g.fillRect(G.cx + b, py + a, lb, la));
+    g.fillStyle = '#1f4e79'; rect(0, o, s, beam);
+    g.fillStyle = 'rgba(190,225,255,.45)'; rect(0, o, s, beam * 0.25);
+    // truss zigzag
+    g.strokeStyle = '#8fb9de'; g.lineWidth = Math.max(1, s * 0.014);
+    g.beginPath();
+    for (let k = 0; k <= 4; k++) {
+      const a = k / 4 * s, b = o + (k % 2 ? beam * 0.85 : beam * 0.15);
+      if (G.horiz) (k ? g.lineTo(px + a, G.cy + b) : g.moveTo(px + a, G.cy + b));
+      else (k ? g.lineTo(G.cx + b, py + a) : g.moveTo(G.cx + b, py + a));
+    }
+    g.stroke();
+  }
+}
+
+// Round weight-limit sign (white with red ring) showing the heaviest train allowed
+function drawLimitSign(g, x, y, r, n) {
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.beginPath(); g.arc(x + r * 0.2, y + r * 0.28, r, 0, 7); g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.strokeStyle = '#d62c1a'; g.lineWidth = r * 0.26;
+  g.beginPath(); g.arc(x, y, r * 0.86, 0, 7); g.stroke();
+  g.fillStyle = '#1b1b1b';
+  g.font = `bold ${Math.round(r * 1.15)}px "Trebuchet MS", sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(n), x, y + r * 0.06);
 }
 
 function drawSleepers(g, G, px, py, s, st) {
@@ -833,21 +960,33 @@ function drawRailPair(g, G, px, py, s, st) {
   }
 }
 
-// Full track tile: ballast (or bridge deck), sleepers, rails
-function drawTrack(g, conns, px, py, s, st, bridge = false) {
+// Full track tile: ballast (or bridge deck), sleepers, rails.
+// bridge = null or a bridge piece type ('woodBridge' / 'steelBridge').
+function drawTrack(g, conns, px, py, s, st, bridge = null) {
   const geoms = conns.map(([a, b]) => connGeom(a, b, px, py, s));
-  geoms.forEach((G, k) => (bridge && G.straight ? drawDeck(g, G, px, py, s) : drawBallast(g, G, px, py, s, st, 0.37 + k * 0.21)));
+  geoms.forEach((G, k) => (bridge && G.straight ? drawDeck(g, G, px, py, s, bridge) : drawBallast(g, G, px, py, s, st, 0.37 + k * 0.21)));
   geoms.forEach((G) => drawSleepers(g, G, px, py, s, st));
   geoms.forEach((G) => drawRailPair(g, G, px, py, s, st));
+  if (bridge) drawLimitSign(g, px + s * 0.83, py + s * 0.17, s * 0.14, BRIDGE_MAX[bridge]);
 }
 
-function drawPiece(g, p, px, py, s, st, bridge = false) {
-  drawTrack(g, connections(p), px, py, s, st, bridge);
+function drawPiece(g, p, px, py, s, st) {
+  drawTrack(g, connections(p), px, py, s, st, isBridge(p.type) ? p.type : null);
+}
+
+// Icon on the piece buttons (bridges are shown over water)
+function drawPieceIcon(g, type, o) {
+  if (isBridge(type)) {
+    const grad = g.createLinearGradient(0, 0, 96, 96);
+    grad.addColorStop(0, '#3f97d8'); grad.addColorStop(1, '#2a6fae');
+    g.fillStyle = grad; g.fillRect(0, 0, 96, 96);
+  }
+  drawPiece(g, { type, o }, 0, 0, 96, PLAYER_STYLE);
 }
 
 // Cached tile image for a set of connections
-function trackSprite(conns, styleName, bridge = false) {
-  const key = conns.map((c) => c.join('')).join('|') + styleName + (bridge ? 'b' : '') + CS;
+function trackSprite(conns, styleName, bridge = null) {
+  const key = conns.map((c) => c.join('')).join('|') + styleName + (bridge || '') + CS;
   let spr = spriteCache.get(key);
   if (!spr) {
     const dpr = window.devicePixelRatio || 1;
@@ -860,7 +999,7 @@ function trackSprite(conns, styleName, bridge = false) {
   }
   return spr;
 }
-function blitTrack(conns, styleName, px, py, bridge = false) {
+function blitTrack(conns, styleName, px, py, bridge = null) {
   ctx.drawImage(trackSprite(conns, styleName, bridge), px, py, CS, CS);
 }
 
@@ -886,7 +1025,7 @@ function buildBackground() {
       g.strokeStyle = r() < 0.5 ? 'rgba(60,120,40,.45)' : 'rgba(210,240,160,.5)';
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
-    if (c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && c.seed > 0.55) drawFlower(g, c, px, py, s);
+    if (c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && c.seed > 0.55) drawFlower(g, c, px, py, s);
     if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
     if (c.terrain === 'rock') drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, px, py, s);
@@ -1043,12 +1182,105 @@ function drawStation(c, px, py) {
       ctx.fillRect(fx - q * (i + 1), fy + q * j, q, q);
     }
   }
+  if (!isStart && deliver) drawCrateBadge(px + s * 0.2, py + s * 0.82, s, deliver);
   // Arrow showing the direction in/out of the station
   const e = edgePoint(c.x, c.y, dir);
   const ang = isStart ? Math.atan2(DY[startDir], DX[startDir]) : Math.atan2(-DY[goalSide], -DX[goalSide]);
   const ax = e.x * s - Math.cos(ang) * s * (isStart ? 0.12 : -0.12);
   const ay = e.y * s - Math.sin(ang) * s * (isStart ? 0.12 : -0.12);
   drawArrow(ax, ay, ang, isStart ? '#27ae60' : '#e74c3c', '#fff', 1 + Math.sin(time * 4) * 0.12);
+}
+
+// A wooden crate seen from above, centred at (x, y)
+function drawCrate(g, x, y, size) {
+  const h = size / 2;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x - h + size * 0.1, y - h + size * 0.14, size, size);
+  g.fillStyle = '#c8893f'; g.fillRect(x - h, y - h, size, size);
+  g.fillStyle = '#e2a95d'; g.fillRect(x - h, y - h, size, size * 0.18);
+  g.strokeStyle = '#6e4318'; g.lineWidth = Math.max(1, size * 0.1);
+  g.strokeRect(x - h, y - h, size, size);
+  g.beginPath(); g.moveTo(x - h, y - h); g.lineTo(x + h, y + h); g.stroke();
+}
+
+// Crate with a number: how many crates the goal wants
+function drawCrateBadge(x, y, s, n) {
+  drawCrate(ctx, x, y, s * 0.22);
+  ctx.font = `bold ${Math.round(s * 0.2)}px "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeText('×' + n, x + s * 0.13, y + s * 0.01);
+  ctx.fillStyle = '#6e4318'; ctx.fillText('×' + n, x + s * 0.13, y + s * 0.01);
+}
+
+// ----- Load / unload stations -----
+function drawCargo(c, px, py) {
+  const cg = cargoAt.get(c.y * cols + c.x);
+  const s = CS;
+  const dir = cg.ns ? N : E;
+  blitTrack([[dir, opp(dir)]], 'fixed', px, py);
+  // Loading dock along one side of the track (north for E-W, east for N-S)
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  if (cg.ns) ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-s * 0.46 + s * 0.03, -s * 0.5 + s * 0.05, s * 0.92, s * 0.19);
+  ctx.fillStyle = '#7a5a33'; ctx.fillRect(-s * 0.46, -s * 0.33, s * 0.92, s * 0.04);
+  ctx.fillStyle = '#b8935c'; ctx.fillRect(-s * 0.46, -s * 0.5, s * 0.92, s * 0.17);
+  ctx.strokeStyle = 'rgba(90,60,25,.5)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 1; k < 6; k++) { ctx.moveTo(-s * 0.46 + k * s * 0.153, -s * 0.5); ctx.lineTo(-s * 0.46 + k * s * 0.153, -s * 0.33); }
+  ctx.stroke();
+  // Crates waiting on a load dock; an empty pallet on an unload dock
+  if (cg.delta > 0) { drawCrate(ctx, -s * 0.3, -s * 0.415, s * 0.13); drawCrate(ctx, -s * 0.14, -s * 0.415, s * 0.13); }
+  else { ctx.fillStyle = '#8d6e63'; ctx.fillRect(-s * 0.37, -s * 0.47, s * 0.26, s * 0.11); }
+  ctx.restore();
+  // Sign: green +1 (load) or orange −1 (unload), always upright
+  const x = px + s * (cg.ns ? 0.16 : 0.8), y = py + s * (cg.ns ? 0.84 : 0.2), r = s * 0.15;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(x + r * 0.2, y + r * 0.28, r, 0, 7); ctx.fill();
+  ctx.fillStyle = cg.delta > 0 ? '#27ae60' : '#e67e22';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * 0.025); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.round(r * 1.1)}px "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(cg.delta > 0 ? '+1' : '−1', x, y + r * 0.06);
+}
+
+// ----- Collapsed bridge: a few planks floating where it stood -----
+function drawDebris(px, py) {
+  const s = CS;
+  for (let k = 0; k < 3; k++) {
+    const t = run ? run.endT : 0;
+    ctx.save();
+    ctx.translate(px + s * (0.3 + k * 0.2), py + s * (0.35 + (k % 2) * 0.3) + Math.sin(time * 2 + k) * s * 0.02);
+    ctx.rotate(0.5 + k * 1.1 + t * 0.2);
+    ctx.fillStyle = '#7d5530'; ctx.fillRect(-s * 0.16, -s * 0.035, s * 0.32, s * 0.07);
+    ctx.restore();
+  }
+}
+
+// ----- Weight badge above the locomotive: a weight with the train's weight on it -----
+function drawWeightBadge() {
+  if (!badgePose || badgePose.hidden) return;
+  const s = CS;
+  const pop = 1 + Math.max(0, 0.35 - (time - badgePulse)) * 1.6;
+  const x = Math.min(cols * s - s * 0.22, Math.max(s * 0.22, badgePose.x * s));
+  const y = Math.max(s * 0.24, badgePose.y * s - s * 0.5);
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(pop, pop);
+  const tw = s * 0.2, bw = s * 0.32, h = s * 0.26;
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.moveTo(-tw / 2 + 3, -h / 2 + 4); ctx.lineTo(tw / 2 + 3, -h / 2 + 4); ctx.lineTo(bw / 2 + 3, h / 2 + 4); ctx.lineTo(-bw / 2 + 3, h / 2 + 4); ctx.fill();
+  // handle
+  ctx.strokeStyle = '#2c3e50'; ctx.lineWidth = s * 0.035;
+  ctx.beginPath(); ctx.arc(0, -h / 2, s * 0.06, Math.PI, 0); ctx.stroke();
+  const grad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  grad.addColorStop(0, '#5d6d7e'); grad.addColorStop(1, '#212f3d');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.moveTo(-tw / 2, -h / 2); ctx.lineTo(tw / 2, -h / 2); ctx.lineTo(bw / 2, h / 2); ctx.lineTo(-bw / 2, h / 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.round(s * 0.19)}px "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(trainWeight()), 0, s * 0.02);
+  ctx.restore();
 }
 
 function drawArrow(x, y, ang, fill, stroke, scale = 1) {
@@ -1153,7 +1385,7 @@ function drawCoin(cx, cy, k) {
 }
 
 // ----- Train -----
-function drawCar(d, kind, color) {
+function drawCar(d, kind, color, loaded = false) {
   const p = poseAt(d);
   if (p.hidden) return;
   const s = CS;
@@ -1227,6 +1459,7 @@ function drawCar(d, kind, color) {
     // roof vents
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     for (const vx of [-0.22, 0.22]) { ctx.beginPath(); ctx.arc(vx * L, 0, Wd * 0.07, 0, 7); ctx.fill(); }
+    if (loaded) drawCrate(ctx, 0, 0, Wd * 0.62);
   }
   ctx.restore();
 }
@@ -1240,10 +1473,16 @@ function drawTrain() {
   }
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
-  drawCar(d - CAR_GAP * 2, 'wagon', 'blue');
-  drawCar(d - CAR_GAP, 'wagon', 'orange');
+  // Wagons are filled from the locomotive backwards
+  const load = currentLoad();
+  for (let k = train.wagons; k >= 1; k--) drawCar(d - CAR_GAP * k, 'wagon', k % 2 ? 'orange' : 'blue', k <= load);
+  // After a bridge collapse the locomotive sinks
+  const sinking = run && run.ended && run.reason === 'bridge';
+  if (sinking) ctx.globalAlpha = Math.max(0, 1 - run.endT / 0.7);
   drawCar(d, 'loco');
   ctx.restore();
+  const pose = poseAt(d);
+  badgePose = { x: pose.x, y: pose.y, hidden: pose.hidden || sinking };
   if (idle) run = null;
 }
 
@@ -1269,8 +1508,12 @@ function draw() {
   for (const c of cells) {
     const px = c.x * s, py = c.y * s;
     if (c.fixed) blitTrack(connections(c.fixed), 'fixed', px, py);
-    const p = placed.get(c.y * cols + c.x);
-    if (p) blitTrack(connections(p), 'player', px, py, c.terrain === 'water');
+    const idx = c.y * cols + c.x;
+    const p = placed.get(idx);
+    const collapsed = run && run.ended && run.bridge && run.bridge.idx === idx;
+    if (p && collapsed) drawDebris(px, py);
+    else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
+    if (c.cargo) drawCargo(c, px, py);
     if (c.station) drawStation(c, px, py);
     if (c.sw) drawSwitch(c, px, py);
     if (c.portal) drawPortalBase(c, px, py);
@@ -1288,9 +1531,9 @@ function draw() {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);
     } else if (canBuildOn(c)) {
-      const ok = leftCount(selected) > 0 && (c.terrain !== 'water' || selected === 'straight');
+      const ok = leftCount(selected) > 0 && fitsTerrain(selected, c);
       ctx.globalAlpha = 0.55;
-      blitTrack(connections({ type: selected, o: ghostO[selected] }), ok ? 'player' : 'bad', px, py, c.terrain === 'water' && ok);
+      blitTrack(connections({ type: selected, o: ghostO[selected] }), ok ? 'player' : 'bad', px, py, ok && isBridge(selected) ? selected : null);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = ok ? 'rgba(255,255,255,.85)' : 'rgba(231,76,60,.9)'; ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);
@@ -1307,8 +1550,9 @@ function draw() {
     if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
     if (c.terrain === 'tree') drawTreeTop(c, c.x * s, c.y * s);
   }
+  drawWeightBadge();
   // Crash marker
-  if (run && run.ended && run.result === 'crash') {
+  if (run && run.ended && run.result === 'crash' && !run.soft && run.reason !== 'bridge') {
     const x = run.at.x * s, y = run.at.y * s;
     ctx.font = `${Math.floor(s * 0.5)}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1323,6 +1567,13 @@ function draw() {
       g.addColorStop(0, `rgba(255,255,255,${a * 0.9})`); g.addColorStop(0.6, `rgba(220,225,230,${a * 0.6})`); g.addColorStop(1, 'rgba(200,205,210,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    } else if (p.kind === 'label') {
+      ctx.globalAlpha = Math.min(1, a * 2);
+      ctx.font = `bold ${Math.round(s * 0.3)}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(p.text, p.x * s, p.y * s);
+      ctx.fillStyle = p.color; ctx.fillText(p.text, p.x * s, p.y * s);
+      ctx.globalAlpha = 1;
     } else if (p.kind === 'confetti') {
       ctx.save(); ctx.translate(p.x * s, p.y * s); ctx.rotate(p.rot);
       ctx.globalAlpha = Math.min(1, a * 2);
