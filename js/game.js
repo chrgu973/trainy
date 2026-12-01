@@ -199,6 +199,7 @@ function resize() {
   canvas.style.width = cols * CS + 'px';
   canvas.style.height = rows * CS + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  invalidateGraphics();
   $('tip').style.width = cols * CS + 'px';
 }
 
@@ -636,7 +637,7 @@ function updateRun(dt) {
     if (run.chugT <= 0) {
       run.chugT = 0.28;
       const p = poseAt(run.dist);
-      if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.12, y: p.y + Math.sin(p.ang) * 0.12, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08 });
+      if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08 });
       if (!p.hidden) Sound.chug();
     }
     if (run.dist >= run.total) {
@@ -676,128 +677,361 @@ function updateParticles(dt) {
 }
 
 // ---------- Drawing ----------
-const PLAYER_STYLE = { sleeper: '#8d5a2b', rail: '#5d6d7e', railHi: '#d5dbdb' };
-const FIXED_STYLE = { sleeper: '#7b7d7d', rail: '#424949', railHi: '#a6acaf' };
+// Pseudo-3D look: light comes from the top-left, everything that stands up casts a
+// shadow towards the bottom-right, and surfaces get gradients and highlights.
+const SH = { x: 0.035, y: 0.05 };  // shadow offset in cells
 
-function drawRails(g, a, b, px, py, s, st) {
+const STYLES = {
+  player: { sleeper: '#9a6a3a', sleeperTop: '#c99863', sleeperSide: '#5a3a1c', ballast: '#c9bb9e', ballastDark: '#8f826b', rail: '#59646c', railTop: '#f2f6f8' },
+  fixed: { sleeper: '#a2a7ab', sleeperTop: '#d3d7da', sleeperSide: '#62686d', ballast: '#b0afa9', ballastDark: '#7b7a75', rail: '#3d454b', railTop: '#dfe5e8' },
+  dim: { sleeper: '#a2a7ab', sleeperTop: '#c3c7ca', sleeperSide: '#7d8287', ballast: '#b0afa9', ballastDark: '#8e8d88', rail: '#8f979c', railTop: '#b9c0c4' },
+  bad: { sleeper: '#c0392b', sleeperTop: '#e6766a', sleeperSide: '#7b241c', ballast: '#f1a9a0', ballastDark: '#c0392b', rail: '#922b21', railTop: '#fadbd8' },
+};
+const PLAYER_STYLE = STYLES.player;
+const FIXED_STYLE = STYLES.fixed;
+
+let bgCanvas = null;               // pre-rendered static ground for the current level
+const spriteCache = new Map();     // pre-rendered track tiles
+
+function invalidateGraphics() { bgCanvas = null; spriteCache.clear(); }
+
+// Seeded random numbers so decorations look the same every frame
+function rng(seed) { let s = Math.floor(seed * 1e6) || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+function roundRectPath(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+function roundRect(x, y, w, h, r) { roundRectPath(ctx, x, y, w, h, r); }
+
+// Geometry of one track connection inside a tile at (px, py) of size s
+function connGeom(a, b, px, py, s) {
   const cx = px + s / 2, cy = py + s / 2;
-  const gauge = s * 0.17, slLen = s * 0.3, slW = s * 0.09;
-  g.lineCap = 'butt';
-  if (b === opp(a)) {
-    const horiz = a % 2 === 1;
-    g.fillStyle = st.sleeper;
+  if (b === opp(a)) return { straight: true, horiz: a % 2 === 1, cx, cy };
+  const kx = cx + (DX[a] + DX[b]) * s / 2, ky = cy + (DY[a] + DY[b]) * s / 2;
+  const a0 = Math.atan2(cy + DY[a] * s / 2 - ky, cx + DX[a] * s / 2 - kx);
+  let d = Math.atan2(cy + DY[b] * s / 2 - ky, cx + DX[b] * s / 2 - kx) - a0;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return { straight: false, kx, ky, a0, d, R: s / 2 };
+}
+
+function drawBallast(g, G, px, py, s, st, seed) {
+  const w = s * 0.66;
+  const r = rng(seed);
+  g.save();
+  g.beginPath();
+  if (G.straight) {
+    if (G.horiz) g.rect(px, G.cy - w / 2, s, w); else g.rect(G.cx - w / 2, py, w, s);
+    const grad = G.horiz ? g.createLinearGradient(0, G.cy - w / 2, 0, G.cy + w / 2) : g.createLinearGradient(G.cx - w / 2, 0, G.cx + w / 2, 0);
+    grad.addColorStop(0, st.ballastDark); grad.addColorStop(0.25, st.ballast); grad.addColorStop(0.75, st.ballast); grad.addColorStop(1, st.ballastDark);
+    g.fillStyle = grad;
+  } else {
+    const ccw = G.d < 0;
+    g.arc(G.kx, G.ky, G.R + w / 2, G.a0, G.a0 + G.d, ccw);
+    g.arc(G.kx, G.ky, G.R - w / 2, G.a0 + G.d, G.a0, !ccw);
+    g.closePath();
+    const grad = g.createRadialGradient(G.kx, G.ky, G.R - w / 2, G.kx, G.ky, G.R + w / 2);
+    grad.addColorStop(0, st.ballastDark); grad.addColorStop(0.25, st.ballast); grad.addColorStop(0.75, st.ballast); grad.addColorStop(1, st.ballastDark);
+    g.fillStyle = grad;
+  }
+  g.fill();
+  g.clip();
+  // gravel
+  for (let k = 0; k < 70; k++) {
+    let x, y;
+    if (G.straight) {
+      const u = r() * s, v = (r() - 0.5) * w;
+      x = G.horiz ? px + u : G.cx + v; y = G.horiz ? G.cy + v : py + u;
+    } else {
+      const ang = G.a0 + G.d * r(), rad = G.R + (r() - 0.5) * w;
+      x = G.kx + Math.cos(ang) * rad; y = G.ky + Math.sin(ang) * rad;
+    }
+    g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.35)' : 'rgba(60,50,40,.25)';
+    g.beginPath(); g.arc(x, y, s * (0.008 + r() * 0.012), 0, 7); g.fill();
+  }
+  g.restore();
+}
+
+function drawDeck(g, G, px, py, s) {
+  const w = s * 0.74;
+  // shadow on the water
+  g.fillStyle = 'rgba(0,35,70,.35)';
+  if (G.horiz) g.fillRect(px, G.cy - w / 2 + s * 0.08, s, w); else g.fillRect(G.cx - w / 2 + s * 0.06, py, w, s);
+  // planks
+  g.fillStyle = '#9c6b3c';
+  if (G.horiz) g.fillRect(px, G.cy - w / 2, s, w); else g.fillRect(G.cx - w / 2, py, w, s);
+  g.strokeStyle = 'rgba(70,40,15,.55)'; g.lineWidth = Math.max(1, s * 0.012);
+  g.beginPath();
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8 * s;
+    if (G.horiz) { g.moveTo(px + t, G.cy - w / 2); g.lineTo(px + t, G.cy + w / 2); }
+    else { g.moveTo(G.cx - w / 2, py + t); g.lineTo(G.cx + w / 2, py + t); }
+  }
+  g.stroke();
+  // side beams with highlight
+  const beam = s * 0.06;
+  for (const side of [-1, 1]) {
+    g.fillStyle = '#5b3a1a';
+    if (G.horiz) g.fillRect(px, G.cy + side * (w / 2) - (side > 0 ? beam : 0), s, beam);
+    else g.fillRect(G.cx + side * (w / 2) - (side > 0 ? beam : 0), py, beam, s);
+    g.fillStyle = 'rgba(255,220,170,.35)';
+    if (G.horiz) g.fillRect(px, G.cy + side * (w / 2) - (side > 0 ? beam : 0), s, beam * 0.3);
+    else g.fillRect(G.cx + side * (w / 2) - (side > 0 ? beam : 0), py, beam * 0.3, s);
+  }
+}
+
+function drawSleepers(g, G, px, py, s, st) {
+  const len = s * 0.6, th = s * 0.1;
+  const one = (x, y, ang) => {
+    // side face (gives height), body, lit top edge
+    g.save(); g.translate(x + s * 0.018, y + s * 0.026); g.rotate(ang);
+    g.fillStyle = st.sleeperSide; g.fillRect(-th / 2, -len / 2, th, len);
+    g.restore();
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.fillStyle = st.sleeper; g.fillRect(-th / 2, -len / 2, th, len);
+    g.fillStyle = st.sleeperTop; g.fillRect(-th / 2, -len / 2, th * 0.35, len);
+    g.restore();
+  };
+  if (G.straight) {
     for (let k = 0; k < 5; k++) {
       const t = (k + 0.5) / 5 * s;
-      if (horiz) g.fillRect(px + t - slW / 2, cy - slLen, slW, slLen * 2);
-      else g.fillRect(cx - slLen, py + t - slW / 2, slLen * 2, slW);
+      if (G.horiz) one(px + t, G.cy, 0); else one(G.cx, py + t, Math.PI / 2);
     }
-    for (const [col, w] of [[st.rail, s * 0.07], [st.railHi, s * 0.025]]) {
-      g.strokeStyle = col; g.lineWidth = w;
+  } else {
+    for (let k = 0; k < 4; k++) {
+      const ang = G.a0 + G.d * (k + 0.5) / 4;
+      one(G.kx + Math.cos(ang) * G.R, G.ky + Math.sin(ang) * G.R, ang - Math.PI / 2);
+    }
+  }
+}
+
+function drawRailPair(g, G, px, py, s, st) {
+  const gauge = s * 0.17;
+  const layers = [
+    ['rgba(0,0,0,.32)', s * 0.075, s * 0.022, s * 0.03],
+    [st.rail, s * 0.068, 0, 0],
+    [st.railTop, s * 0.024, -s * 0.008, -s * 0.01],
+  ];
+  for (const [col, w, ox, oy] of layers) {
+    g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'butt';
+    for (const off of [-gauge, gauge]) {
       g.beginPath();
-      for (const off of [-gauge, gauge]) {
-        if (horiz) { g.moveTo(px, cy + off); g.lineTo(px + s, cy + off); }
-        else { g.moveTo(cx + off, py); g.lineTo(cx + off, py + s); }
+      if (G.straight) {
+        if (G.horiz) { g.moveTo(px, G.cy + off + oy); g.lineTo(px + s, G.cy + off + oy); }
+        else { g.moveTo(G.cx + off + ox, py); g.lineTo(G.cx + off + ox, py + s); }
+      } else {
+        g.arc(G.kx + ox, G.ky + oy, G.R + off, G.a0, G.a0 + G.d, G.d < 0);
       }
       g.stroke();
     }
-    return;
   }
-  // Curve: arc centred at the corner between side a and side b
-  const kx = cx + (DX[a] + DX[b]) * s / 2, ky = cy + (DY[a] + DY[b]) * s / 2;
-  const ea = { x: cx + DX[a] * s / 2, y: cy + DY[a] * s / 2 };
-  const eb = { x: cx + DX[b] * s / 2, y: cy + DY[b] * s / 2 };
-  const a0 = Math.atan2(ea.y - ky, ea.x - kx);
-  let d = Math.atan2(eb.y - ky, eb.x - kx) - a0;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
-  const R = s / 2;
-  g.strokeStyle = st.sleeper; g.lineWidth = slW;
-  g.beginPath();
-  for (let k = 0; k < 4; k++) {
-    const ang = a0 + d * (k + 0.5) / 4;
-    g.moveTo(kx + Math.cos(ang) * (R - slLen), ky + Math.sin(ang) * (R - slLen));
-    g.lineTo(kx + Math.cos(ang) * (R + slLen), ky + Math.sin(ang) * (R + slLen));
+}
+
+// Full track tile: ballast (or bridge deck), sleepers, rails
+function drawTrack(g, conns, px, py, s, st, bridge = false) {
+  const geoms = conns.map(([a, b]) => connGeom(a, b, px, py, s));
+  geoms.forEach((G, k) => (bridge && G.straight ? drawDeck(g, G, px, py, s) : drawBallast(g, G, px, py, s, st, 0.37 + k * 0.21)));
+  geoms.forEach((G) => drawSleepers(g, G, px, py, s, st));
+  geoms.forEach((G) => drawRailPair(g, G, px, py, s, st));
+}
+
+function drawPiece(g, p, px, py, s, st, bridge = false) {
+  drawTrack(g, connections(p), px, py, s, st, bridge);
+}
+
+// Cached tile image for a set of connections
+function trackSprite(conns, styleName, bridge = false) {
+  const key = conns.map((c) => c.join('')).join('|') + styleName + (bridge ? 'b' : '') + CS;
+  let spr = spriteCache.get(key);
+  if (!spr) {
+    const dpr = window.devicePixelRatio || 1;
+    spr = document.createElement('canvas');
+    spr.width = spr.height = Math.ceil(CS * dpr);
+    const g = spr.getContext('2d');
+    g.scale(dpr, dpr);
+    drawTrack(g, conns, 0, 0, CS, STYLES[styleName], bridge);
+    spriteCache.set(key, spr);
   }
-  g.stroke();
-  for (const [col, w] of [[st.rail, s * 0.07], [st.railHi, s * 0.025]]) {
-    g.strokeStyle = col; g.lineWidth = w;
-    for (const off of [-gauge, gauge]) {
-      g.beginPath();
-      g.arc(kx, ky, R + off, a0, a0 + d, d < 0);
-      g.stroke();
+  return spr;
+}
+function blitTrack(conns, styleName, px, py, bridge = false) {
+  ctx.drawImage(trackSprite(conns, styleName, bridge), px, py, CS, CS);
+}
+
+// ----- Static ground (grass, water, rocks, tree trunks), rendered once per level/size -----
+function buildBackground() {
+  const s = CS, dpr = window.devicePixelRatio || 1;
+  bgCanvas = document.createElement('canvas');
+  bgCanvas.width = Math.ceil(cols * s * dpr);
+  bgCanvas.height = Math.ceil(rows * s * dpr);
+  const g = bgCanvas.getContext('2d');
+  g.scale(dpr, dpr);
+  const W = cols * s, H = rows * s;
+  const grad = g.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#a6da72'); grad.addColorStop(1, '#7cbd4d');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  for (const c of cells) {
+    const px = c.x * s, py = c.y * s, r = rng(c.seed + 0.1);
+    if ((c.x + c.y) % 2) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(px, py, s, s); }
+    // grass blades
+    g.lineWidth = Math.max(1, s * 0.014); g.lineCap = 'round';
+    for (let k = 0; k < 16; k++) {
+      const x = px + r() * s, y = py + r() * s, h = s * (0.03 + r() * 0.04);
+      g.strokeStyle = r() < 0.5 ? 'rgba(60,120,40,.45)' : 'rgba(210,240,160,.5)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
+    }
+    if (c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && c.seed > 0.55) drawFlower(g, c, px, py, s);
+    if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
+    if (c.terrain === 'rock') drawRock(g, c, px, py, s);
+    if (c.terrain === 'tree') drawTreeBase(g, px, py, s);
+    if (c.portal) {
+      g.fillStyle = 'rgba(0,0,0,.22)';
+      g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
     }
   }
 }
 
-function drawPiece(g, p, px, py, s, st) {
-  for (const [a, b] of connections(p)) drawRails(g, a, b, px, py, s, st);
+function drawFlower(g, c, px, py, s) {
+  const fx = px + s * (0.2 + c.seed * 0.6), fy = py + s * (0.2 + hash(c.seed * 9) * 0.6);
+  g.fillStyle = 'rgba(0,0,0,.15)';
+  g.beginPath(); g.ellipse(fx + s * 0.015, fy + s * 0.025, s * 0.05, s * 0.03, 0, 0, 7); g.fill();
+  g.fillStyle = c.seed > 0.8 ? '#ffffff' : '#f7dc6f';
+  for (let k = 0; k < 5; k++) {
+    const a = k / 5 * Math.PI * 2;
+    g.beginPath(); g.arc(fx + Math.cos(a) * s * 0.03, fy + Math.sin(a) * s * 0.03, s * 0.022, 0, 7); g.fill();
+  }
+  g.fillStyle = '#e67e22';
+  g.beginPath(); g.arc(fx, fy, s * 0.016, 0, 7); g.fill();
 }
 
-function drawTerrain(c, px, py) {
+function isWater(x, y) { const c = cellAt(x, y); return c && c.terrain === 'water'; }
+
+function drawWaterBase(g, c, px, py, s) {
+  const grad = g.createLinearGradient(px, py, px + s, py + s);
+  grad.addColorStop(0, '#3f97d8'); grad.addColorStop(1, '#2a6fae');
+  g.fillStyle = grad; g.fillRect(px, py, s, s);
+  // Sunken edges where the water meets land: dark inner shadow + light bank
+  for (let side = 0; side < 4; side++) {
+    if (isWater(c.x + DX[side], c.y + DY[side])) continue;
+    const band = s * 0.16;
+    let gr;
+    if (side === N) gr = g.createLinearGradient(0, py, 0, py + band);
+    if (side === S) gr = g.createLinearGradient(0, py + s, 0, py + s - band);
+    if (side === W) gr = g.createLinearGradient(px, 0, px + band, 0);
+    if (side === E) gr = g.createLinearGradient(px + s, 0, px + s - band, 0);
+    const strong = side === N || side === W; // the bank in the light direction throws a shadow
+    gr.addColorStop(0, `rgba(0,30,60,${strong ? 0.5 : 0.25})`); gr.addColorStop(1, 'rgba(0,30,60,0)');
+    g.fillStyle = gr;
+    if (side === N) g.fillRect(px, py, s, band);
+    if (side === S) g.fillRect(px, py + s - band, s, band);
+    if (side === W) g.fillRect(px, py, band, s);
+    if (side === E) g.fillRect(px + s - band, py, band, s);
+    g.fillStyle = '#d8c99b';
+    const lip = Math.max(2, s * 0.03);
+    if (side === N) g.fillRect(px, py, s, lip);
+    if (side === S) g.fillRect(px, py + s - lip, s, lip);
+    if (side === W) g.fillRect(px, py, lip, s);
+    if (side === E) g.fillRect(px + s - lip, py, lip, s);
+  }
+}
+
+function drawBoulder(g, x, y, rx, ry, s) {
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.beginPath(); g.ellipse(x + s * SH.x * 1.4, y + s * SH.y * 1.4, rx, ry * 0.9, 0, 0, 7); g.fill();
+  const grad = g.createRadialGradient(x - rx * 0.4, y - ry * 0.5, rx * 0.1, x, y, rx * 1.1);
+  grad.addColorStop(0, '#d5dadd'); grad.addColorStop(0.5, '#98a2a8'); grad.addColorStop(1, '#5d676d');
+  g.fillStyle = grad;
+  g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(60,65,70,.35)'; g.lineWidth = Math.max(1, s * 0.012);
+  g.beginPath(); g.moveTo(x - rx * 0.2, y - ry * 0.1); g.lineTo(x + rx * 0.25, y + ry * 0.35); g.stroke();
+}
+
+function drawRock(g, c, px, py, s) {
+  const r = rng(c.seed + 0.5);
+  drawBoulder(g, px + s * 0.42, py + s * 0.56, s * 0.3, s * 0.24, s);
+  drawBoulder(g, px + s * 0.66, py + s * 0.4, s * 0.2, s * 0.16, s);
+  for (let k = 0; k < 3; k++) {
+    drawBoulder(g, px + s * (0.15 + r() * 0.7), py + s * (0.78 + r() * 0.12), s * 0.05, s * 0.04, s);
+  }
+}
+
+function drawTreeBase(g, px, py, s) {
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.beginPath(); g.ellipse(px + s * 0.6, py + s * 0.62, s * 0.38, s * 0.3, 0.3, 0, 7); g.fill();
+  const grad = g.createLinearGradient(px + s * 0.44, 0, px + s * 0.56, 0);
+  grad.addColorStop(0, '#9b6b43'); grad.addColorStop(1, '#5a3a1f');
+  g.fillStyle = grad;
+  g.fillRect(px + s * 0.45, py + s * 0.45, s * 0.1, s * 0.3);
+}
+
+// Tree canopy is drawn above everything on the ground so it looks tall
+function drawTreeTop(c, px, py) {
+  const s = CS, r = rng(c.seed + 0.9);
+  const blobs = [[0.5, 0.4, 0.3], [0.36 + r() * 0.06, 0.48, 0.18], [0.62, 0.32 + r() * 0.06, 0.18]];
+  for (const [bx, by, br] of blobs) {
+    const x = px + bx * s, y = py + by * s, rad = br * s;
+    const grad = ctx.createRadialGradient(x - rad * 0.4, y - rad * 0.45, rad * 0.1, x, y, rad);
+    grad.addColorStop(0, '#9be36b'); grad.addColorStop(0.55, '#3fa34d'); grad.addColorStop(1, '#1f6b2e');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill();
+  }
+}
+
+// ----- Animated water surface -----
+function drawWaterShine() {
   const s = CS;
-  // Grass base with a soft checker
-  ctx.fillStyle = (c.x + c.y) % 2 ? '#8fc757' : '#97cd5f';
-  ctx.fillRect(px, py, s, s);
-  if (c.terrain === 'grass' && !c.fixed && !c.station && c.seed > 0.55) {
-    // little flowers
-    const fx = px + s * (0.2 + c.seed * 0.6), fy = py + s * (0.2 + hash(c.seed * 9) * 0.6);
-    ctx.fillStyle = c.seed > 0.8 ? '#fff' : '#f7dc6f';
-    for (let k = 0; k < 5; k++) {
-      const a = k / 5 * Math.PI * 2;
-      ctx.beginPath(); ctx.arc(fx + Math.cos(a) * s * 0.03, fy + Math.sin(a) * s * 0.03, s * 0.022, 0, 7); ctx.fill();
-    }
-  }
-  if (c.terrain === 'water') {
-    ctx.fillStyle = '#4fa3e0';
-    ctx.fillRect(px, py, s, s);
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = Math.max(1.5, s * 0.02); ctx.lineCap = 'round';
+  for (const c of cells) {
+    if (c.terrain !== 'water') continue;
+    const px = c.x * s, py = c.y * s;
     for (let k = 0; k < 3; k++) {
-      const wy = py + s * (0.25 + k * 0.25), off = Math.sin(time * 2 + k + c.x) * s * 0.08;
+      const wy = py + s * (0.28 + k * 0.24);
+      const off = Math.sin(time * 1.6 + k * 2 + c.x + c.y) * s * 0.12;
+      const x0 = px + s * (0.18 + (k % 2) * 0.3) + off;
       ctx.beginPath();
-      ctx.moveTo(px + s * 0.15 + off, wy);
-      ctx.quadraticCurveTo(px + s * 0.3 + off, wy - s * 0.06, px + s * 0.45 + off, wy);
+      ctx.moveTo(x0, wy);
+      ctx.quadraticCurveTo(x0 + s * 0.1, wy - s * 0.05, x0 + s * 0.2, wy);
       ctx.stroke();
     }
   }
-  if (c.terrain === 'rock') {
-    ctx.fillStyle = '#7f8c8d';
-    ctx.beginPath(); ctx.ellipse(px + s * 0.45, py + s * 0.58, s * 0.34, s * 0.26, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#95a5a6';
-    ctx.beginPath(); ctx.ellipse(px + s * 0.62, py + s * 0.42, s * 0.22, s * 0.18, 0.3, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.25)';
-    ctx.beginPath(); ctx.ellipse(px + s * 0.38, py + s * 0.48, s * 0.1, s * 0.05, -0.4, 0, 7); ctx.fill();
-  }
-  if (c.terrain === 'tree') {
-    ctx.fillStyle = 'rgba(0,0,0,.15)';
-    ctx.beginPath(); ctx.ellipse(px + s * 0.5, py + s * 0.82, s * 0.3, s * 0.08, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#6e4b2a';
-    ctx.fillRect(px + s * 0.45, py + s * 0.55, s * 0.1, s * 0.28);
-    ctx.fillStyle = '#27ae60';
-    ctx.beginPath(); ctx.arc(px + s * 0.5, py + s * 0.4, s * 0.27, 0, 7); ctx.fill();
-    ctx.fillStyle = '#2ecc71';
-    ctx.beginPath(); ctx.arc(px + s * 0.42, py + s * 0.33, s * 0.15, 0, 7); ctx.fill();
-  }
+  ctx.restore();
 }
 
+// ----- Stations -----
 function drawStation(c, px, py) {
   const s = CS;
   const isStart = c.station === 'start';
   const dir = isStart ? startDir : goalSide;
-  // Track through the station
-  drawRails(ctx, dir, opp(dir), px, py, s, FIXED_STYLE);
-  // Platform + house on the side of the track
+  blitTrack([[dir, opp(dir)]], 'fixed', px, py);
   const horiz = dir % 2 === 1;
   ctx.save();
   ctx.translate(px + s / 2, py + s / 2);
   if (!horiz) ctx.rotate(Math.PI / 2);
-  ctx.fillStyle = '#d5d8dc';
-  ctx.fillRect(-s * 0.48, -s * 0.48, s * 0.96, s * 0.2);
-  ctx.fillStyle = isStart ? '#f5cba7' : '#aed6f1';
-  ctx.fillRect(-s * 0.22, -s * 0.5, s * 0.44, s * 0.16);
+  // platform slab: lit top and darker front face
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.fillRect(-s * 0.48 + s * 0.03, -s * 0.5 + s * 0.05, s * 0.96, s * 0.2);
+  ctx.fillStyle = '#8e877b'; ctx.fillRect(-s * 0.48, -s * 0.34, s * 0.96, s * 0.045);
+  ctx.fillStyle = '#e4dfd5'; ctx.fillRect(-s * 0.48, -s * 0.5, s * 0.96, s * 0.16);
+  ctx.fillStyle = '#f5d76e'; ctx.fillRect(-s * 0.48, -s * 0.355, s * 0.96, s * 0.015);
+  // building roof (two slopes)
+  const rc = isStart ? ['#e8705f', '#a93226'] : ['#6fb3e0', '#1f618d'];
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-s * 0.24 + s * 0.04, -s * 0.52 + s * 0.05, s * 0.48, s * 0.18);
+  ctx.fillStyle = rc[0]; ctx.fillRect(-s * 0.26, -s * 0.53, s * 0.52, s * 0.09);
+  ctx.fillStyle = rc[1]; ctx.fillRect(-s * 0.26, -s * 0.44, s * 0.52, s * 0.09);
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(-s * 0.26, -s * 0.443, s * 0.52, s * 0.012);
   ctx.restore();
-  // Flag
-  const fx = px + s * 0.82, fy = py + s * 0.1;
-  ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+  // Flag pole with shadow
+  const fx = px + s * 0.84, fy = py + s * 0.08;
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(fx + 3, fy + s * 0.34); ctx.lineTo(fx + s * 0.08, fy + s * 0.12); ctx.stroke();
+  ctx.strokeStyle = '#444';
   ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + s * 0.32); ctx.stroke();
   if (isStart) {
     ctx.fillStyle = '#27ae60';
@@ -810,48 +1044,44 @@ function drawStation(c, px, py) {
     }
   }
   // Arrow showing the direction in/out of the station
-  const e = edgePoint(c.x, c.y, isStart ? startDir : goalSide);
+  const e = edgePoint(c.x, c.y, dir);
   const ang = isStart ? Math.atan2(DY[startDir], DX[startDir]) : Math.atan2(-DY[goalSide], -DX[goalSide]);
   const ax = e.x * s - Math.cos(ang) * s * (isStart ? 0.12 : -0.12);
   const ay = e.y * s - Math.sin(ang) * s * (isStart ? 0.12 : -0.12);
-  const pulse = 1 + Math.sin(time * 4) * 0.12;
+  drawArrow(ax, ay, ang, isStart ? '#27ae60' : '#e74c3c', '#fff', 1 + Math.sin(time * 4) * 0.12);
+}
+
+function drawArrow(x, y, ang, fill, stroke, scale = 1) {
+  const s = CS;
   ctx.save();
-  ctx.translate(ax, ay); ctx.rotate(ang); ctx.scale(pulse, pulse);
-  ctx.fillStyle = isStart ? '#27ae60' : '#e74c3c';
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(s * 0.12, 0); ctx.lineTo(-s * 0.06, -s * 0.1); ctx.lineTo(-s * 0.06, s * 0.1); ctx.closePath();
+  ctx.translate(x, y); ctx.rotate(ang); ctx.scale(scale, scale);
+  ctx.beginPath(); ctx.moveTo(s * 0.13, 0); ctx.lineTo(-s * 0.07, -s * 0.12); ctx.lineTo(-s * 0.07, s * 0.12); ctx.closePath();
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.save(); ctx.translate(s * 0.02, s * 0.03); ctx.fill(); ctx.restore();
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 2;
   ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 
+// ----- Switches -----
 function drawSwitch(c, px, py) {
   const sw = switches.get(c.y * cols + c.x);
   const s = CS;
-  const state = switchState(sw.k);
-  const active = state ? sw.b : sw.a, idle = state ? sw.a : sw.b;
-  ctx.fillStyle = 'rgba(0,0,0,.12)';
-  ctx.fillRect(px + 3, py + 3, s - 6, s - 6);
   if (sw.merge) {
-    drawRails(ctx, sw.stem, sw.a, px, py, s, FIXED_STYLE);
-    drawRails(ctx, sw.stem, sw.b, px, py, s, FIXED_STYLE);
+    blitTrack([[sw.stem, sw.a], [sw.stem, sw.b]], 'fixed', px, py);
     return;
   }
-  ctx.globalAlpha = 0.35;
-  drawRails(ctx, sw.stem, idle, px, py, s, FIXED_STYLE);
-  ctx.globalAlpha = 1;
-  drawRails(ctx, sw.stem, active, px, py, s, FIXED_STYLE);
+  const state = switchState(sw.k);
+  const active = state ? sw.b : sw.a, idle = state ? sw.a : sw.b;
+  blitTrack([[sw.stem, idle]], 'dim', px, py);
+  blitTrack([[sw.stem, active]], 'fixed', px, py);
   // Yellow arrow on the active branch: where the train goes next time it comes from the stem
   const e = edgePoint(c.x, c.y, active);
-  const ang = Math.atan2(DY[active], DX[active]);
-  ctx.save();
-  ctx.translate(e.x * s - DX[active] * s * 0.2, e.y * s - DY[active] * s * 0.2);
-  ctx.rotate(ang);
-  ctx.fillStyle = '#f1c40f'; ctx.strokeStyle = '#7d6608'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(s * 0.13, 0); ctx.lineTo(-s * 0.07, -s * 0.12); ctx.lineTo(-s * 0.07, s * 0.12); ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
+  drawArrow(e.x * s - DX[active] * s * 0.2, e.y * s - DY[active] * s * 0.2, Math.atan2(DY[active], DX[active]), '#f1c40f', '#7d6608');
 }
 
+// ----- Tunnels -----
+// Part 1: the short track stub in front of the opening (under the train)
 function drawPortalBase(c, px, py) {
   const pt = portals.get(c.y * cols + c.x);
   const s = CS;
@@ -860,123 +1090,176 @@ function drawPortalBase(c, px, py) {
   ctx.beginPath();
   ctx.rect(sx, sy, DX[pt.side] ? s * 0.4 : s, DY[pt.side] ? s * 0.4 : s);
   ctx.clip();
-  drawRails(ctx, pt.side, opp(pt.side), px, py, s, FIXED_STYLE);
+  blitTrack([[pt.side, opp(pt.side)]], 'fixed', px, py);
   ctx.restore();
 }
 
-// Tunnel portal, part 2: the hill with the opening (drawn over the train, so it disappears inside)
+// Part 2: the hill with the opening (over the train, so it disappears inside)
 function drawPortalHill(c, px, py) {
   const pt = portals.get(c.y * cols + c.x);
   const s = CS;
+  const rot = Math.atan2(DY[pt.side], DX[pt.side]) - Math.PI; // local -x points to the open side
+  // light direction (top-left in the world) expressed in the rotated frame
+  const lx = -0.2 * Math.cos(-rot) + 0.25 * Math.sin(-rot);
+  const ly = -0.2 * Math.sin(-rot) - 0.25 * Math.cos(-rot);
   ctx.save();
   ctx.translate(px + s / 2, py + s / 2);
-  ctx.rotate(Math.atan2(DY[pt.side], DX[pt.side]) - Math.PI); // local -x now points to the open side
-  ctx.fillStyle = '#8d6e63';
+  ctx.rotate(rot);
   ctx.beginPath();
-  ctx.moveTo(-s * 0.28, -s * 0.48);
-  ctx.quadraticCurveTo(s * 0.55, -s * 0.6, s * 0.5, 0);
-  ctx.quadraticCurveTo(s * 0.55, s * 0.6, -s * 0.28, s * 0.48);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#a1887f';
-  ctx.beginPath(); ctx.ellipse(s * 0.1, -s * 0.15, s * 0.22, s * 0.14, 0.4, 0, 7); ctx.fill();
-  ctx.fillStyle = '#6aa84f';
-  ctx.beginPath(); ctx.ellipse(s * 0.18, -s * 0.05, s * 0.18, s * 0.1, 0.2, 0, 7); ctx.fill();
-  // opening with coloured rim (same colour = connected tunnels)
-  ctx.fillStyle = '#1c1c1c';
-  ctx.strokeStyle = pt.color; ctx.lineWidth = s * 0.07;
-  ctx.beginPath(); ctx.ellipse(-s * 0.28, 0, s * 0.09, s * 0.27, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.moveTo(-s * 0.3, -s * 0.5);
+  ctx.quadraticCurveTo(s * 0.6, -s * 0.62, s * 0.52, 0);
+  ctx.quadraticCurveTo(s * 0.6, s * 0.62, -s * 0.3, s * 0.5);
+  ctx.closePath();
+  const grad = ctx.createRadialGradient(lx * s, ly * s, s * 0.05, 0, 0, s * 0.62);
+  grad.addColorStop(0, '#c9a98c'); grad.addColorStop(0.5, '#8d6e63'); grad.addColorStop(1, '#4e342e');
+  ctx.fillStyle = grad; ctx.fill();
+  // grassy top
+  const gg = ctx.createRadialGradient(lx * s + s * 0.1, ly * s, s * 0.02, s * 0.12, 0, s * 0.3);
+  gg.addColorStop(0, '#a5e07a'); gg.addColorStop(1, '#4c9a3c');
+  ctx.fillStyle = gg;
+  ctx.beginPath(); ctx.ellipse(s * 0.16, 0, s * 0.2, s * 0.26, 0, 0, 7); ctx.fill();
+  // stone arch with the tunnel's colour, dark opening with depth
+  ctx.fillStyle = '#a7a29a';
+  ctx.beginPath(); ctx.ellipse(-s * 0.29, 0, s * 0.12, s * 0.31, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = pt.color; ctx.lineWidth = s * 0.06; ctx.stroke();
+  const hole = ctx.createLinearGradient(-s * 0.36, 0, -s * 0.22, 0);
+  hole.addColorStop(0, '#3a3a3a'); hole.addColorStop(1, '#050505');
+  ctx.fillStyle = hole;
+  ctx.beginPath(); ctx.ellipse(-s * 0.29, 0, s * 0.075, s * 0.23, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
 
+// ----- Coins -----
 function drawCoin(cx, cy, k) {
   const s = CS;
-  const bob = Math.sin(time * 3 + k) * s * 0.04;
-  const sq = Math.abs(Math.cos(time * 2 + k)) * 0.6 + 0.4; // spinning
+  const bob = Math.sin(time * 3 + k) * s * 0.04 - s * 0.05;
+  const sq = Math.cos(time * 2 + k);           // spinning: -1..1
+  const w = Math.max(0.08, Math.abs(sq)), r = s * 0.14;
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  ctx.beginPath(); ctx.ellipse(cx + s * 0.04, cy + s * 0.16, r * (0.5 + 0.5 * w), r * 0.35, 0, 0, 7); ctx.fill();
   ctx.save();
   ctx.translate(cx, cy + bob);
-  ctx.fillStyle = 'rgba(0,0,0,.18)';
-  ctx.beginPath(); ctx.ellipse(0, s * 0.2 - bob, s * 0.12, s * 0.04, 0, 0, 7); ctx.fill();
-  ctx.scale(sq, 1);
-  ctx.fillStyle = '#f1c40f'; ctx.strokeStyle = '#b7950b'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(0, 0, s * 0.14, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#f9e79f';
-  ctx.beginPath(); ctx.arc(-s * 0.04, -s * 0.04, s * 0.04, 0, 7); ctx.fill();
+  // edge (thickness)
+  ctx.fillStyle = '#a67c00';
+  ctx.beginPath(); ctx.ellipse(s * 0.02 * Math.sign(sq || 1), 0, r * w, r, 0, 0, 7); ctx.fill();
+  // face
+  const grad = ctx.createRadialGradient(-r * 0.3 * w, -r * 0.35, r * 0.05, 0, 0, r);
+  grad.addColorStop(0, '#fff6c2'); grad.addColorStop(0.45, '#f7d145'); grad.addColorStop(1, '#c99a06');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * w, r, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,110,0,.7)'; ctx.lineWidth = Math.max(1, s * 0.014);
+  ctx.beginPath(); ctx.ellipse(0, 0, r * w * 0.68, r * 0.68, 0, 0, 7); ctx.stroke();
   ctx.restore();
 }
 
+// ----- Train -----
 function drawCar(d, kind, color) {
   const p = poseAt(d);
   if (p.hidden) return;
   const s = CS;
+  const L = s * 0.62, Wd = s * 0.38;
+  // shadow on the ground (offset in world space, not rotated with the car)
+  ctx.save();
+  ctx.translate(p.x * s + s * SH.x * 2, p.y * s + s * SH.y * 2);
+  ctx.rotate(p.ang);
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  roundRect(-L / 2, -Wd / 2, L, Wd, s * 0.07); ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(p.x * s, p.y * s);
   ctx.rotate(p.ang);
-  const len = s * 0.62, wid = s * 0.38;
-  ctx.fillStyle = 'rgba(0,0,0,.2)';
-  ctx.fillRect(-len / 2 + 3, -wid / 2 + 4, len, wid);
+  // wheels peeking out
+  ctx.fillStyle = '#1b1b1b';
+  for (const wx of [-0.3, 0, 0.3]) for (const sy of [-1, 1]) ctx.fillRect(wx * L - L * 0.07, sy * Wd / 2 - (sy < 0 ? Wd * 0.08 : 0), L * 0.14, Wd * 0.08);
+  // chassis
+  ctx.fillStyle = '#2b2b2b';
+  roundRect(-L / 2, -Wd * 0.44, L, Wd * 0.88, s * 0.04); ctx.fill();
+  // light direction across the car (top-left in world -> depends on heading)
+  const lightSide = Math.sin(p.ang + Math.PI / 4) > 0 ? -1 : 1; // which long side faces the light
+  const across = (c0, c1, c2, y0, y1) => {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    if (lightSide < 0) { g.addColorStop(0, c0); g.addColorStop(0.35, c1); g.addColorStop(1, c2); }
+    else { g.addColorStop(0, c2); g.addColorStop(0.65, c1); g.addColorStop(1, c0); }
+    return g;
+  };
   if (kind === 'loco') {
-    ctx.fillStyle = '#c0392b';
-    roundRect(-len / 2, -wid / 2, len, wid, s * 0.06); ctx.fill();
-    ctx.fillStyle = '#2c3e50';
-    roundRect(-len / 2, -wid / 2, len * 0.38, wid, s * 0.05); ctx.fill();          // cab
-    ctx.fillStyle = '#85c1e9';
-    ctx.fillRect(-len / 2 + len * 0.08, -wid * 0.3, len * 0.2, wid * 0.6);        // window
-    ctx.fillStyle = '#34495e';
-    ctx.beginPath(); ctx.arc(len * 0.25, 0, wid * 0.22, 0, 7); ctx.fill();        // chimney
-    ctx.fillStyle = '#f7dc6f';
-    ctx.beginPath(); ctx.arc(len / 2, 0, wid * 0.13, 0, 7); ctx.fill();           // lamp
+    // boiler (a cylinder seen from above)
+    ctx.fillStyle = across('#ff8a75', '#d63c2a', '#6e1a12', -Wd * 0.36, Wd * 0.36);
+    roundRect(-L * 0.08, -Wd * 0.36, L * 0.56, Wd * 0.72, Wd * 0.2); ctx.fill();
+    ctx.fillStyle = 'rgba(241,196,15,.85)';
+    for (const bx of [0.08, 0.28]) ctx.fillRect(bx * L, -Wd * 0.36, L * 0.03, Wd * 0.72);
+    // smokebox front
+    ctx.fillStyle = across('#777', '#333', '#111', -Wd * 0.36, Wd * 0.36);
+    roundRect(L * 0.4, -Wd * 0.36, L * 0.1, Wd * 0.72, Wd * 0.12); ctx.fill();
+    // dome and chimney
+    const dome = ctx.createRadialGradient(L * 0.14 - Wd * 0.05, -Wd * 0.06, 1, L * 0.16, 0, Wd * 0.14);
+    dome.addColorStop(0, '#fff3b0'); dome.addColorStop(1, '#b7950b');
+    ctx.fillStyle = dome; ctx.beginPath(); ctx.arc(L * 0.16, 0, Wd * 0.13, 0, 7); ctx.fill();
+    const ch = ctx.createRadialGradient(L * 0.33 - Wd * 0.06, -Wd * 0.06, 1, L * 0.34, 0, Wd * 0.19);
+    ch.addColorStop(0, '#888'); ch.addColorStop(1, '#111');
+    ctx.fillStyle = ch; ctx.beginPath(); ctx.arc(L * 0.34, 0, Wd * 0.18, 0, 7); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(L * 0.34, 0, Wd * 0.09, 0, 7); ctx.fill();
+    // cab: walls + raised roof
+    ctx.fillStyle = '#7b241c';
+    roundRect(-L / 2, -Wd * 0.46, L * 0.44, Wd * 0.92, s * 0.03); ctx.fill();
+    ctx.fillStyle = across('#6b6b6b', '#2e2e2e', '#111', -Wd * 0.42, Wd * 0.42);
+    roundRect(-L / 2 + L * 0.03, -Wd * 0.4, L * 0.38, Wd * 0.8, s * 0.03); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-L / 2 + L * 0.05, 0); ctx.lineTo(-L / 2 + L * 0.39, 0); ctx.stroke();
+    // lamp with glow
+    const glow = ctx.createRadialGradient(L / 2, 0, 0, L / 2, 0, Wd * 0.5);
+    glow.addColorStop(0, 'rgba(255,245,170,.9)'); glow.addColorStop(1, 'rgba(255,245,170,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(L / 2, 0, Wd * 0.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(L / 2, 0, Wd * 0.09, 0, 7); ctx.fill();
   } else {
-    ctx.fillStyle = color;
-    roundRect(-len / 2, -wid / 2, len, wid, s * 0.06); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.35)';
-    ctx.fillRect(-len / 2 + 4, -wid / 2 + 4, len - 8, wid * 0.25);
+    const pal = color === 'blue' ? ['#8cc9f0', '#2e86c1', '#154360', '#1b4f72'] : ['#ffd27a', '#f39c12', '#7e5109', '#9c640c'];
+    ctx.fillStyle = pal[3];
+    roundRect(-L * 0.48, -Wd * 0.46, L * 0.96, Wd * 0.92, s * 0.04); ctx.fill();
+    // windows along both sides
+    ctx.fillStyle = 'rgba(200,235,255,.85)';
+    for (let k = 0; k < 4; k++) for (const sy of [-1, 1]) ctx.fillRect(-L * 0.36 + k * L * 0.2, sy * Wd * 0.43 - Wd * 0.025, L * 0.1, Wd * 0.05);
+    // curved roof
+    ctx.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.38, Wd * 0.38);
+    roundRect(-L * 0.45, -Wd * 0.38, L * 0.9, Wd * 0.76, s * 0.05); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.3)';
+    ctx.fillRect(-L * 0.42, -Wd * 0.02, L * 0.84, Wd * 0.04);
+    // roof vents
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    for (const vx of [-0.22, 0.22]) { ctx.beginPath(); ctx.arc(vx * L, 0, Wd * 0.07, 0, 7); ctx.fill(); }
   }
   ctx.restore();
-}
-
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
 }
 
 function drawTrain() {
   const d = run ? run.dist : 0;
-  if (!run) {
-    // Waiting at the start station: only the locomotive is inside the board
+  const idle = !run;
+  if (idle) {
+    // Waiting at the start station
     run = { segs: [{ x: startCell.x, y: startCell.y, from: opp(startDir), to: startDir, kind: 'start' }], cum: [0, 0.5], total: 0.5 };
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
-    drawCar(-CAR_GAP * 2, 'wagon', '#2980b9');
-    drawCar(-CAR_GAP, 'wagon', '#f39c12');
-    drawCar(0, 'loco');
-    ctx.restore();
-    run = null;
-    return;
   }
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
-  drawCar(d - CAR_GAP * 2, 'wagon', '#2980b9');
-  drawCar(d - CAR_GAP, 'wagon', '#f39c12');
+  drawCar(d - CAR_GAP * 2, 'wagon', 'blue');
+  drawCar(d - CAR_GAP, 'wagon', 'orange');
   drawCar(d, 'loco');
   ctx.restore();
+  if (idle) run = null;
 }
 
 function draw() {
   const s = CS;
+  if (!bgCanvas) buildBackground();
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake);
   ctx.clearRect(-20, -20, cols * s + 40, rows * s + 40);
 
-  // Terrain
-  for (const c of cells) drawTerrain(c, c.x * s, c.y * s);
+  // Ground
+  ctx.drawImage(bgCanvas, 0, 0, cols * s, rows * s);
+  drawWaterShine();
   // Faint grid in build mode
   if (mode === 'build') {
-    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 1; x < cols; x++) { ctx.moveTo(x * s + 0.5, 0); ctx.lineTo(x * s + 0.5, rows * s); }
     for (let y = 1; y < rows; y++) { ctx.moveTo(0, y * s + 0.5); ctx.lineTo(cols * s, y * s + 0.5); }
@@ -985,24 +1268,9 @@ function draw() {
   // Track
   for (const c of cells) {
     const px = c.x * s, py = c.y * s;
-    if (c.fixed) {
-      ctx.fillStyle = 'rgba(0,0,0,.12)';
-      ctx.fillRect(px + 3, py + 3, s - 6, s - 6);
-      drawPiece(ctx, c.fixed, px, py, s, FIXED_STYLE);
-    }
+    if (c.fixed) blitTrack(connections(c.fixed), 'fixed', px, py);
     const p = placed.get(c.y * cols + c.x);
-    if (p) {
-      if (c.terrain === 'water') {
-        // bridge deck
-        const horiz = p.o === 1;
-        ctx.fillStyle = '#a0703c';
-        if (horiz) ctx.fillRect(px, py + s * 0.22, s, s * 0.56); else ctx.fillRect(px + s * 0.22, py, s * 0.56, s);
-        ctx.fillStyle = '#6e4b2a';
-        if (horiz) { ctx.fillRect(px, py + s * 0.2, s, 4); ctx.fillRect(px, py + s * 0.78 - 4, s, 4); }
-        else { ctx.fillRect(px + s * 0.2, py, 4, s); ctx.fillRect(px + s * 0.78 - 4, py, 4, s); }
-      }
-      drawPiece(ctx, p, px, py, s, PLAYER_STYLE);
-    }
+    if (p) blitTrack(connections(p), 'player', px, py, c.terrain === 'water');
     if (c.station) drawStation(c, px, py);
     if (c.sw) drawSwitch(c, px, py);
     if (c.portal) drawPortalBase(c, px, py);
@@ -1021,10 +1289,10 @@ function draw() {
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);
     } else if (canBuildOn(c)) {
       const ok = leftCount(selected) > 0 && (c.terrain !== 'water' || selected === 'straight');
-      ctx.globalAlpha = 0.5;
-      drawPiece(ctx, { type: selected, o: ghostO[selected] }, px, py, s, ok ? PLAYER_STYLE : { sleeper: '#c0392b', rail: '#922b21', railHi: '#f1948a' });
+      ctx.globalAlpha = 0.55;
+      blitTrack(connections({ type: selected, o: ghostO[selected] }), ok ? 'player' : 'bad', px, py, c.terrain === 'water' && ok);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = ok ? 'rgba(255,255,255,.8)' : 'rgba(231,76,60,.9)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = ok ? 'rgba(255,255,255,.85)' : 'rgba(231,76,60,.9)'; ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);
     }
   }
@@ -1033,9 +1301,12 @@ function draw() {
     ctx.fillStyle = `rgba(231,76,60,${errorFlash.t})`;
     ctx.fillRect(c.x * s, c.y * s, s, s);
   }
-  // Train, then tunnel hills on top so the train disappears into them
+  // Train, then everything that is taller than the train
   drawTrain();
-  for (const c of cells) if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
+  for (const c of cells) {
+    if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
+    if (c.terrain === 'tree') drawTreeTop(c, c.x * s, c.y * s);
+  }
   // Crash marker
   if (run && run.ended && run.result === 'crash') {
     const x = run.at.x * s, y = run.at.y * s;
@@ -1047,8 +1318,11 @@ function draw() {
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     if (p.kind === 'smoke') {
-      ctx.fillStyle = `rgba(236,240,241,${a * 0.8})`;
-      ctx.beginPath(); ctx.arc(p.x * s, p.y * s, p.r * s, 0, 7); ctx.fill();
+      const x = p.x * s, y = p.y * s, r = p.r * s * 1.3;
+      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${a * 0.9})`); g.addColorStop(0.6, `rgba(220,225,230,${a * 0.6})`); g.addColorStop(1, 'rgba(200,205,210,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     } else if (p.kind === 'confetti') {
       ctx.save(); ctx.translate(p.x * s, p.y * s); ctx.rotate(p.rot);
       ctx.globalAlpha = Math.min(1, a * 2);
