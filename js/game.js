@@ -40,14 +40,15 @@ function exitFor(p, entry) {
 }
 
 // ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices add up to 56 = every coin in the game, so a player who takes all coins can own everything.
+// Prices add up to 60 = every coin in the game (30 levels x 2), so a player who takes all coins can own everything.
+// When levels are added, add items so the totals match again.
 // Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
 // smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
 const WAGON_PAL = {
   orange: ['#ffd27a', '#f39c12', '#7e5109', '#9c640c'], blue: ['#8cc9f0', '#2e86c1', '#154360', '#1b4f72'],
   green: ['#a9eea0', '#2ecc71', '#145a32', '#1d8348'], yellow: ['#fff3a0', '#f4d03f', '#7d6608', '#9a7d0a'],
   pink: ['#ffc4dd', '#f06292', '#7a1f45', '#a93266'], purple: ['#d7b4f0', '#9b59b6', '#4a235a', '#6c3483'],
-  red: ['#ff9f94', '#e74c3c', '#78281f', '#922b21'],
+  red: ['#ff9f94', '#e74c3c', '#78281f', '#922b21'], white: ['#ffffff', '#eef1f2', '#99a3a4', '#b3b6b7'],
 };
 const SHOP = [
   { cat: 'loco', title: 'Lok', items: [
@@ -61,6 +62,7 @@ const SHOP = [
     { id: 'wagon-classic', name: 'Orange och blå', price: 0, c: ['orange', 'blue'] },
     { id: 'wagon-green', name: 'Grön och gul', price: 3, c: ['green', 'yellow'] },
     { id: 'wagon-pink', name: 'Rosa och lila', price: 3, c: ['pink', 'purple'] },
+    { id: 'wagon-redwhite', name: 'Röd och vit', price: 4, c: ['red', 'white'] },
     { id: 'wagon-rainbow', name: 'Regnbåge', price: 6, c: ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] },
   ] },
   { cat: 'smoke', title: 'Rök', items: [

@@ -463,7 +463,7 @@ const LEVELS = [
   {
     id: 'smala-stallet',
     name: 'Smala stället',
-    tip: 'Sista godsbanan! Det tunga tåget behöver stålbroar, och du har bara två. Leta efter smala ställen i sjön.',
+    tip: 'Det tunga tåget behöver stålbroar, och du har bara två. Leta efter smala ställen i sjön.',
     map: [
       'A...~~~..',
       '....~~~.c',
@@ -475,6 +475,43 @@ const LEVELS = [
     start: 'E', goal: 'E',
     train: { wagons: 4, load: 0 },
     inv: { straight: 10, curve: 10, woodBridge: 2, steelBridge: 2 },
+  },
+  {
+    id: 'tva-floder',
+    name: 'Två floder',
+    tip: 'Tåget har redan en låda och väger 4, men träbroarna klarar bara 3. Vad måste du göra först? Målet vill ha 2 lådor.',
+    map: [
+      'A..~~.~..',
+      '..L~..~.L',
+      '.c.~.T~..',
+      '...~.c~..',
+      '.T.~..~.L',
+      'B..~~.~..',
+    ],
+    start: 'E', goal: 'E',
+    train: { wagons: 2, load: 1 },
+    deliver: 2,
+    cargo: [{ at: [2, 1], axis: 'NS', kind: 'unload' }, { at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
+    inv: { straight: 11, curve: 12, woodBridge: 2, steelBridge: 2 },
+  },
+  {
+    id: 'mastarfrakten',
+    name: 'Mästarfrakten',
+    tip: 'Den sista godsbanan! Två floder, två sorters broar och 2 lådor till målet. Lycka till, godstågsmästare!',
+    map: [
+      'A..~..~..',
+      '..T~..~.L',
+      '.c.~.T~..',
+      '...~.c~T.',
+      '...~..~.L',
+      'B..~..~..',
+      '...~..~..',
+    ],
+    start: 'E', goal: 'E',
+    train: { wagons: 2, load: 0 },
+    deliver: 2,
+    cargo: [{ at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
+    inv: { straight: 12, curve: 8, woodBridge: 2, steelBridge: 2 },
   },
 ];
 
