@@ -1,7 +1,10 @@
 # Next features
 
-Agreed scope for the next version. Build in this order: 1 → 2 → 3.
+Agreed scope for the next version. Build in this order: 1 → 2.
 Hints (buy with coins) are NOT decided – do not build.
+Star gates (a minimum number of stars to unlock a level) were dropped – do not build.
+Levels unlock one at a time and are ordered so they get harder within each group;
+the first level of a new group may be much easier than the last level of the previous one.
 
 ## 1. Bridges, train weight, loading/unloading
 
@@ -30,13 +33,7 @@ Hints (buy with coins) are NOT decided – do not build.
 - 10–12 new levels: first bridges/weight only, then loading/unloading, then combined with tunnels and switches.
 - Each new mechanic gets an intro level with a tip.
 
-## 2. Star gates
-- Some levels (start of each new group) require a minimum total of stars. Stars = best result per level, never spent.
-- Gate rule: a level is unlocked when the previous level is completed AND the star requirement is met.
-- Requirement must be at most 75 % of the stars available before that level. The verifier checks this.
-- Level select shows the requirement on locked levels (e.g. "⭐ 30").
-
-## 3. Coins and shop (cosmetic only)
+## 2. Coins and shop (cosmetic only)
 - Coins earned = sum of best coins per level (replaying never gives the same coins twice). Balance = earned − spent.
 - Coins buy only cosmetics: locomotive colours, wagon colours, smoke colour, themes (e.g. winter). Nothing that changes how a level is solved.
 - Shop screen reachable from level select. Bought items are kept and can be switched freely.

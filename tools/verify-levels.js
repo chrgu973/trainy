@@ -175,6 +175,11 @@ if (JSON_OUT) {
 }
 
 let ok = true;
+const ids = new Set();
+for (const L of LEVELS) {
+  if (!L.id || ids.has(L.id)) { console.log(`FAIL ${L.name}: missing or duplicate id '${L.id}'`); ok = false; }
+  ids.add(L.id);
+}
 LEVELS.forEach((L, k) => {
   if (ONLY && !ONLY.includes(k + 1)) return;
   const r = solve(L, L.inv);

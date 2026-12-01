@@ -40,16 +40,29 @@ function exitFor(p, entry) {
 }
 
 // ---------- Save data ----------
+// Stars are saved per level id, so levels can be reordered without moving anyone's progress.
+// { stars: { [id]: 0..3 }, open: [ids unlocked by an old save], sound }
+// Level order of the first save format (stars by position). Never change this list.
+const LEGACY_ORDER = ['forsta-resan', 'runt-hornet', 'slalom', 'over-bron', 'fardiga-spar', 'korsningen',
+  'inga-kurvor-kvar', 'sjon', 'skogen', 'snurran', 'langa-vagen', 'mastarbanan', 'tunneln', 'vaxeln', 'bergspasset',
+  'korsvaxeln', 'tunnelslingan', 'expertexpressen', 'stalbron', 'smala-stallet', 'avlastning', 'lastplatsen',
+  'leverans', 'tung-leverans', 'byte', 'tunnelfrakt', 'vaxelfrakt', 'godsexpressen'];
+
+const newSave = (sound = true) => ({ stars: {}, open: [], sound });
+
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (s && Array.isArray(s.stars)) {
-      // Levels added after a player finished the old last level: keep them unlocked.
-      s.stars.forEach((st, i) => { if (st > 0) s.unlocked = Math.max(s.unlocked || 1, i + 2); });
-      return s;
+      // Old format: stars by position. Keep every star and every level that was open.
+      const m = newSave(s.sound !== false);
+      s.stars.forEach((st, i) => { if (st > 0 && LEGACY_ORDER[i]) m.stars[LEGACY_ORDER[i]] = st; });
+      m.open = LEGACY_ORDER.slice(0, s.unlocked || 1);
+      return m;
     }
+    if (s && s.stars && typeof s.stars === 'object') return { ...newSave(), ...s };
   } catch (e) { /* ignore */ }
-  return { unlocked: 1, stars: [], sound: true };
+  return newSave();
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
@@ -58,6 +71,13 @@ let save = loadSave();
 // Secret test link: index.html?alla opens every level. Not saved, so the
 // normal unlock order is back as soon as the page is opened without it.
 const UNLOCK_ALL = new URLSearchParams(location.search).has('alla');
+
+const starsFor = (i) => save.stars[LEVELS[i].id] || 0;
+// A level is open when it is the first one, already finished, the one after a finished level,
+// or was open in an old save.
+function isUnlocked(i) {
+  return UNLOCK_ALL || i === 0 || starsFor(i) > 0 || starsFor(i - 1) > 0 || save.open.includes(LEVELS[i].id);
+}
 
 // ---------- Sound (WebAudio, no files needed) ----------
 const Sound = {
@@ -136,6 +156,7 @@ let switches = new Map();  // cell index -> { k, stem, a, b }
 let cargoAt = new Map();   // cell index -> { ns, delta }  load (+1) / unload (-1) stations
 let train = { wagons: 2, load: 0 };
 let deliver = 0;           // crates the train must bring to the goal
+let showWeight = false;    // weight, bridge signs and weight badge only where weight matters
 let badgePulse = -10;      // time the weight badge last changed (for a little pop)
 let badgePose = null;      // where to draw the weight badge this frame
 const TUNNEL_COLORS = ['#8e44ad', '#e67e22', '#16a085', '#c0392b'];
@@ -180,6 +201,12 @@ function loadLevel(i) {
   });
   train = { wagons: 2, load: 0, ...(L.train || {}) };
   deliver = L.deliver || 0;
+  // Weight matters when there are bridges and either the load can change or the train is
+  // too heavy for one of the bridge types on offer.
+  const bridges = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0);
+  showWeight = bridges.length > 0 &&
+    (cargoAt.size > 0 || bridges.some((t) => BRIDGE_MAX[t] < 1 + train.wagons + train.load));
+  invalidateGraphics(); // bridge signs depend on showWeight
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   placed = new Map();
@@ -302,14 +329,11 @@ function updateUI() {
   const total = cells.filter((c) => c.coin).length;
   const got = run ? run.coinsTaken.size : 0;
   $('coinInfo').textContent = `🪙 Mynt: ${got} / ${total}`;
-  // Weight info only where it matters: levels with water or load stations
+  // Weight and delivery info only where they matter
   const ti = $('trainInfo');
-  const relevant = cells.some((c) => c.terrain === 'water' || c.cargo);
-  ti.classList.toggle('hidden', !relevant);
-  if (relevant) {
-    ti.innerHTML = `⚖️ Tågets vikt: <b>${trainWeight()}</b><small>lok 1 + ${train.wagons} vagnar + ${currentLoad()} last</small>` +
-      (deliver ? `<small class="deliver">📦 Leverera ${deliver} ${deliver === 1 ? 'låda' : 'lådor'} till målet</small>` : '');
-  }
+  ti.classList.toggle('hidden', !showWeight && !deliver);
+  ti.innerHTML = (showWeight ? `⚖️ Tågets vikt: <b>${trainWeight()}</b><small>lok 1 + ${train.wagons} vagnar + ${currentLoad()} last</small>` : '') +
+    (deliver ? `<small class="deliver">📦 Leverera ${deliver} ${deliver === 1 ? 'låda' : 'lådor'} till målet (${currentLoad()} på tåget)</small>` : '');
 }
 
 function buildLevelGrid() {
@@ -317,10 +341,10 @@ function buildLevelGrid() {
   grid.innerHTML = '';
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
-    const locked = !UNLOCK_ALL && i + 1 > save.unlocked;
+    const locked = !isUnlocked(i);
     const group = i >= 18 ? 'freight' : i >= 12 ? 'expert' : '';
     b.className = 'level-btn' + (locked ? ' locked' : '') + (group ? ' ' + group : '');
-    const st = save.stars[i] || 0;
+    const st = starsFor(i);
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
       (group ? `<span class="tag">${group === 'expert' ? 'Expert' : 'Godståg'}</span>` : '') +
       `<span class="stars">${locked ? '' : '⭐'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
@@ -484,7 +508,7 @@ $('btnReset').addEventListener('click', () => {
     icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor och upplåsta banor försvinner.',
     buttons: [
       { label: 'Nej', alt: true, onClick: () => {} },
-      { label: 'Ja, börja om', onClick: () => { save = { unlocked: 1, stars: [], sound: save.sound }; writeSave(); buildLevelGrid(); } },
+      { label: 'Ja, börja om', onClick: () => { save = newSave(save.sound); writeSave(); buildLevelGrid(); } },
     ],
   });
 });
@@ -649,8 +673,7 @@ function finishRun() {
   const r = run;
   if (r.result === 'win') {
     const stars = Math.min(3, 1 + r.coinsTaken.size);
-    save.stars[levelIndex] = Math.max(save.stars[levelIndex] || 0, stars);
-    save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, levelIndex + 2));
+    save.stars[L.id] = Math.max(starsFor(levelIndex), stars);
     writeSave();
     const last = levelIndex === LEVELS.length - 1;
     const text = stars === 3 ? 'Alla mynt! Perfekt resa!' :
@@ -967,7 +990,7 @@ function drawTrack(g, conns, px, py, s, st, bridge = null) {
   geoms.forEach((G, k) => (bridge && G.straight ? drawDeck(g, G, px, py, s, bridge) : drawBallast(g, G, px, py, s, st, 0.37 + k * 0.21)));
   geoms.forEach((G) => drawSleepers(g, G, px, py, s, st));
   geoms.forEach((G) => drawRailPair(g, G, px, py, s, st));
-  if (bridge) drawLimitSign(g, px + s * 0.83, py + s * 0.17, s * 0.14, BRIDGE_MAX[bridge]);
+  if (bridge && showWeight) drawLimitSign(g, px + s * 0.83, py + s * 0.17, s * 0.14, BRIDGE_MAX[bridge]);
 }
 
 function drawPiece(g, p, px, py, s, st) {
@@ -1259,7 +1282,7 @@ function drawDebris(px, py) {
 
 // ----- Weight badge above the locomotive: a weight with the train's weight on it -----
 function drawWeightBadge() {
-  if (!badgePose || badgePose.hidden) return;
+  if (!showWeight || !badgePose || badgePose.hidden) return;
   const s = CS;
   const pop = 1 + Math.max(0, 0.35 - (time - badgePulse)) * 1.6;
   const x = Math.min(cols * s - s * 0.22, Math.max(s * 0.22, badgePose.x * s));
