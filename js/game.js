@@ -47,6 +47,9 @@ function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
 }
 let save = loadSave();
+// Secret test link: index.html?alla opens every level. Not saved, so the
+// normal unlock order is back as soon as the page is opened without it.
+const UNLOCK_ALL = new URLSearchParams(location.search).has('alla');
 
 // ---------- Sound (WebAudio, no files needed) ----------
 const Sound = {
@@ -272,7 +275,7 @@ function buildLevelGrid() {
   grid.innerHTML = '';
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
-    const locked = i + 1 > save.unlocked;
+    const locked = !UNLOCK_ALL && i + 1 > save.unlocked;
     b.className = 'level-btn' + (locked ? ' locked' : '') + (i >= 12 ? ' expert' : '');
     const st = save.stars[i] || 0;
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
