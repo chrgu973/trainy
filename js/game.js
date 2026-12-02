@@ -40,8 +40,8 @@ function exitFor(p, entry) {
 }
 
 // ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices add up to 76 = every coin in the game (38 levels x 2), so a player who takes all coins can own everything.
-// When levels are added, add items so the totals match again.
+// Prices are not tied to the number of coins in the game: new levels just give extra coins.
+// The shop will be remade later.
 // Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
 // smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
 const WAGON_PAL = {

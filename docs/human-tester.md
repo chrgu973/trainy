@@ -68,6 +68,9 @@ The tester now works like this instead:
 - Levels the tester solves on the first attempt are flagged "EASY", whatever their size.
 - When designing hard levels, aim for: at least one trap near the start, at least
   one counter-intuitive move, small map, few solutions.
+- After the first full comparison with a player (see below), the best guide to difficulty
+  is log(blind steps) + pieces in the solution + decoys. Visible rules (weight, gates,
+  switches) do not make a level hard on their own; long routes and decoys do.
 
 ## Calibration against real play
 Every time a level is played by a person, write down how it felt and compare with the
@@ -76,6 +79,9 @@ tester. Adjust the tester (not the person) when they disagree.
 | Date | Level | Tester before | Person | Change | Tester after |
 |---|---|---|---|---|---|
 | 2026-12-02 | Lilla fällan (6×5, 10 pieces, 1 solution) | 163, 39 attempts | super easy, straightforward | rule awareness (bridge signs + train weight), lookahead by board size | 7, first attempt |
+| 2026-12-02 | Knuten (7×5, switch + crossing) | 80, 8 attempts | easy | (open) | |
+| 2026-12-02 | Bommen (7×5, gate + crossing) | 155, 43 attempts | easy, a little easier than Knuten | (open) | |
+| 2026-12-02 | Långa vägen, Superexpressen | 140 / gave up | the hardest two; took a while to figure out | (open) | |
 
 What this taught us:
 - **Rules shown on the board are not traps.** The bridge sign (3), the weight on the
@@ -85,6 +91,48 @@ What this taught us:
 - **Small boards are usually easier, but not always.** That is why the tester gets more
   lookahead on small boards instead of a fixed "small = easy" rule: a small board can
   still rate hard when its trap is really hidden.
+
+### First full comparison (2026-12-02, one adult player, all 38 levels)
+Player's ratings 1–5: 1:1, 2:1, 3:1, 4:1, 5:1, 6:1, 7:1, 8:2, 9:1, 10:1, 11:2, 12:3, 13:1,
+14:1, 15:1, 16:1, 17:2, 18:1, 19:1, 20:1, 21:1, 22:1, 23:1, 24:2, 25:1, 26:1, 27:3, 28:1,
+29:1, 30:2, 31:2, 32:1, 33:2, 34:2, 35:4, 36:2, 37:4, 38:3.
+
+Rank correlation with the player (1 = same order):
+
+| Measure | Correlation |
+|---|---|
+| log(blind steps) + pieces in the solution | 0.67 |
+| blind steps | 0.66 |
+| pieces in the solution | 0.64 |
+| tester attempts | 0.54 |
+| tester score | 0.53 |
+| map size | 0.52 |
+| number of mechanics | 0.30 |
+| hidden complexity (crossing, switch, entry, coin order, locked) | 0.21 |
+
+Conclusions:
+- For this player the tester's main idea does not hold: switches, crossings, gates and
+  weight are rules that are understood at once (the whole Expert group rated 1).
+- What takes time is long routes with many pieces and many possible paths: the five
+  hardest (Superexpressen, Tunnelmästaren, Långa vägen, Stora leveransen, Tunnelfrakt)
+  have the most blind steps and pieces.
+- log(blind) + pieces, spread over 1–5 like the player's ratings, matches 28 of 38
+  exactly and 36 of 38 within one step (misses: Tunnelfrakt 3 vs 1, Två floder 1 vs 3).
+- The tester's "EASY" flag is still useful: every level it flags easy was rated 1,
+  except Slalom (2, "more like 1.5": a little longer with many curves, so some pieces go
+  wrong the first time, but they are easy to adjust).
+- Idea from that: what makes a mistake cheap or expensive may matter more than how many
+  mistakes there are. A wrong curve that is fixed on the spot (Slalom) feels easy; a wrong
+  choice that forces the whole route to be rebuilt feels hard. A future measure could count
+  how many pieces have to change to turn a typical wrong attempt into the solution.
+- **Decoys make levels hard.** Superexpressen and Tunnelmästaren are hard partly because
+  one of their two tunnel pairs is not used: players assume everything on the board has a
+  purpose, so several whole solutions are tried before an element is left unused. They are
+  the only two levels with a decoy, and the player's only two 4s. Adding decoys (unused
+  tunnel pairs, switches, load stations, gates; category "decoy") to log(blind) + pieces
+  raises exact matches from 28 to 30 of 38. Use decoys on purpose when designing hard levels.
+- Open question: children (the target group, 8–12) may find the mechanics harder.
+  A round of ratings from a child would show whether the tester's idea holds for them.
 
 ## Current results (selection)
 | Level | Blind steps | Tester |

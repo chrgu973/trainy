@@ -339,6 +339,9 @@ function play(G, inv) {
 //   coinOrder coins taken in another order than nearest first
 //   locked    grey (locked) track entered from its far end, or reachable grey track that
 //             the solution never uses: it looks like a shortcut but is not
+//   decoy     elements on the board the solution never uses (tunnel pairs, switches, load
+//             stations, gates): players assume everything has a purpose, so leaving one
+//             unused takes several tried solutions
 //   cargo     load changes;  tunnel  tunnel trips
 function oddMoves(G, placed) {
   const st = { ...initState(G, {}), swap: false };
@@ -406,7 +409,14 @@ function oddMoves(G, placed) {
       }
     }
   }
-  return { away, crossing, switchCount, entry, coinOrder, locked, cargo, tunnels };
+  // Decoys: tunnel pairs, switches, load stations and gates the solution never passes
+  const used = (i) => visits.has(i);
+  let decoy = 0;
+  for (const [[ax, ay], [bx, by]] of G.L.tunnels || []) if (!used(ay * G.W + ax) && !used(by * G.W + bx)) decoy++;
+  for (const i of G.switches.keys()) if (!used(i)) decoy++;
+  for (const i of G.cargo.keys()) if (!used(i)) decoy++;
+  for (const i of G.gates.keys()) if (!used(i)) decoy++;
+  return { away, crossing, switchCount, entry, coinOrder, locked, decoy, cargo, tunnels };
 }
 
 function rate(L) {
@@ -446,9 +456,9 @@ if (require.main === module) {
     const o = r.odd;
     console.log(`${String(k + 1).padStart(2)}. ${L.name.padEnd(18)} score ${String(r.score).padStart(4)}${h.solved && h.attempts === 1 ? '  EASY' : ''}` +
       ` | ${tries}, traps ${r.trap.toFixed(1)}${r.earlyTrap ? ' (one near the start)' : ''}` +
-      ` | odd: away ${o.away}, crossing ${o.crossing}, switch ${o.switchCount}, entry ${o.entry}, coin order ${o.coinOrder}, locked ${o.locked}, cargo ${o.cargo}, tunnel ${o.tunnels}` +
+      ` | odd: away ${o.away}, crossing ${o.crossing}, switch ${o.switchCount}, entry ${o.entry}, coin order ${o.coinOrder}, locked ${o.locked}, decoy ${o.decoy}, cargo ${o.cargo}, tunnel ${o.tunnels}` +
       ` | piece pressure ${r.pressure ? 'yes' : 'no'}`);
   });
 }
 
-module.exports = { rate };
+module.exports = { rate, parse, oddMoves };
