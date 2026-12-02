@@ -421,6 +421,23 @@ const LEVELS = [
     inv: { straight: 7, curve: 8, woodBridge: 1, steelBridge: 1 },
   },
   {
+    id: 'lilla-fallan',
+    name: 'Lilla fällan',
+    tip: 'Liten bana, men tänk efter: i vilken ordning ska tåget göra saker?',
+    map: [
+      'A..~..',
+      '...~c.',
+      '.L.~..',
+      '...~..',
+      'Bc.~T.',
+    ],
+    start: 'E', goal: 'E',
+    train: { wagons: 2, load: 0 },
+    deliver: 1,
+    cargo: [{ at: [1, 2], axis: 'NS', kind: 'load' }],
+    inv: { straight: 4, curve: 4, woodBridge: 2 },
+  },
+  {
     id: 'godsexpressen',
     name: 'Godsexpressen',
     tip: 'Tunnlar, växlar och avlastning på samma bana. Tåget måste bli lättare innan det kör över träbron!',

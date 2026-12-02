@@ -40,7 +40,7 @@ function exitFor(p, entry) {
 }
 
 // ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices add up to 70 = every coin in the game (35 levels x 2), so a player who takes all coins can own everything.
+// Prices add up to 72 = every coin in the game (36 levels x 2), so a player who takes all coins can own everything.
 // When levels are added, add items so the totals match again.
 // Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
 // smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
@@ -73,6 +73,7 @@ const SHOP = [
     { id: 'smoke-pink', name: 'Rosa rök', price: 2, c: [255, 140, 200] },
     { id: 'smoke-blue', name: 'Blå rök', price: 2, c: [120, 190, 255] },
     { id: 'smoke-green', name: 'Grön rök', price: 2, c: [130, 225, 140] },
+    { id: 'smoke-yellow', name: 'Gul rök', price: 2, c: [255, 220, 90] },
     { id: 'smoke-rainbow', name: 'Regnbågsrök', price: 5, c: 'rainbow' },
   ] },
   { cat: 'theme', title: 'Tema', items: [
@@ -415,6 +416,13 @@ function updateUI() {
     (deliver ? `<small class="deliver">📦 Leverera ${deliver} ${deliver === 1 ? 'låda' : 'lådor'} till målet (${currentLoad()} på tåget)</small>` : '');
 }
 
+// Groups start at these levels (by id, so inserting levels never moves a group boundary)
+const GROUP_START = [['master', 'klippvagen'], ['freight', 'stalbron'], ['expert', 'tunneln']];
+function levelGroup(i) {
+  for (const [group, id] of GROUP_START) if (i >= LEVELS.findIndex((lv) => lv.id === id)) return group;
+  return '';
+}
+
 function buildLevelGrid() {
   $('wallet').textContent = `🪙 ${balance()} mynt`;
   const grid = $('levelGrid');
@@ -422,7 +430,7 @@ function buildLevelGrid() {
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
     const locked = !isUnlocked(i);
-    const group = i >= 30 ? 'master' : i >= 18 ? 'freight' : i >= 12 ? 'expert' : '';
+    const group = levelGroup(i);
     b.className = 'level-btn' + (locked ? ' locked' : '') + (group ? ' ' + group : '');
     const st = starsFor(i);
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
