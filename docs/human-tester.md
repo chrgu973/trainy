@@ -132,6 +132,18 @@ Conclusions:
   tunnel pairs, switches, load stations, gates; category "decoy") to log(blind) + pieces
   raises exact matches from 28 to 30 of 38. Use decoys on purpose when designing hard levels.
 - Open question: children (the target group, 8–12) may find the mechanics harder.
+
+### Labyrinten (2026-12-02): an attempt at difficulty 5
+Designed for the highest log(blind) + pieces + decoys score (11.5; the player's 4s score
+9.1–10.2): 29 pieces, about 2.3 million blind steps, a crossing, three tunnel pairs of which
+the solution uses none. Player: **3–4** (and easy in practice, because the player had been
+told beforehand that all tunnels were decoys; never reveal tricks before a playtest).
+- A decoy only works if it looks usable. One tunnel's opening sat in a closed pocket
+  (a tree and a rock), so it was obviously useless. The decoy measure now only counts
+  decoys whose openings can be reached from the rest of the board (Labyrinten: 2, not 3).
+- Opening that pocket is not a fix: the tunnel then becomes part of a shorter solution.
+- The score overshot: 11.5 predicted more than the player's 4s, but the level got 3–4.
+  One data point; more decoys may stop working once a player suspects them.
   A round of ratings from a child would show whether the tester's idea holds for them.
 
 ## Current results (selection)

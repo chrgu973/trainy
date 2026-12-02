@@ -1955,5 +1955,11 @@ function frame(now) {
 
 // ---------- Start ----------
 $('btnSound').textContent = save.sound ? '🔊' : '🔇';
-showScreen('levels');
+// Shareable link to one level: index.html?level=39 (number) or ?level=labyrinten (id, never
+// shifts when levels are reordered). Opens that level even if it is still locked.
+const linked = new URLSearchParams(location.search).get('level');
+const linkedIndex = linked === null ? -1 :
+  /^\d+$/.test(linked) ? +linked - 1 : LEVELS.findIndex((lv) => lv.id === linked.toLowerCase());
+if (linkedIndex >= 0 && linkedIndex < LEVELS.length) loadLevel(linkedIndex);
+else showScreen('levels');
 requestAnimationFrame(frame);

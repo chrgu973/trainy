@@ -341,7 +341,9 @@ function play(G, inv) {
 //             the solution never uses: it looks like a shortcut but is not
 //   decoy     elements on the board the solution never uses (tunnel pairs, switches, load
 //             stations, gates): players assume everything has a purpose, so leaving one
-//             unused takes several tried solutions
+//             unused takes several tried solutions. Only plausible decoys count: every
+//             opening must be reachable from the rest of the board (a tunnel whose opening
+//             sits in a closed pocket is obviously useless)
 //   cargo     load changes;  tunnel  tunnel trips
 function oddMoves(G, placed) {
   const st = { ...initState(G, {}), swap: false };
@@ -409,10 +411,26 @@ function oddMoves(G, placed) {
       }
     }
   }
-  // Decoys: tunnel pairs, switches, load stations and gates the solution never passes
+  // Decoys: tunnel pairs, switches, load stations and gates the solution never passes.
+  // "Open" = cells reachable over land and water from the start without using tunnels.
+  const open = new Set();
+  const q = [startI + DX[DIRS[G.L.start]] + DY[DIRS[G.L.start]] * G.W];
+  const walkable = (i) => !'#TA'.includes(G.cells[i].ch); // track cells (switches, stations, portals) can be passed
+  if (walkable(q[0])) open.add(q[0]); else q.length = 0;
+  while (q.length) {
+    const i = q.pop(), x = i % G.W, y = Math.floor(i / G.W);
+    for (let sd = 0; sd < 4; sd++) {
+      const a = x + DX[sd], b = y + DY[sd], j = b * G.W + a;
+      if (a >= 0 && b >= 0 && a < G.W && b < G.H && !open.has(j) && walkable(j)) { open.add(j); q.push(j); }
+    }
+  }
+  const front = ([x, y, side]) => { const s = DIRS[side]; return (y + DY[s]) * G.W + x + DX[s]; };
   const used = (i) => visits.has(i);
   let decoy = 0;
-  for (const [[ax, ay], [bx, by]] of G.L.tunnels || []) if (!used(ay * G.W + ax) && !used(by * G.W + bx)) decoy++;
+  for (const [pa, pb] of G.L.tunnels || []) {
+    if (used(pa[1] * G.W + pa[0]) || used(pb[1] * G.W + pb[0])) continue;
+    if (open.has(front(pa)) && open.has(front(pb))) decoy++;
+  }
   for (const i of G.switches.keys()) if (!used(i)) decoy++;
   for (const i of G.cargo.keys()) if (!used(i)) decoy++;
   for (const i of G.gates.keys()) if (!used(i)) decoy++;
