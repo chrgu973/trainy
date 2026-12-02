@@ -8,6 +8,7 @@ Start a new session by reading `docs/next-features.md` (status, what is in progr
 - `index.html`, `css/style.css` – page and UI
 - `js/levels.js` – all levels (map legend and level format at the top of the file)
 - `js/game.js` – game logic, simulation, canvas drawing (all graphics drawn in code), saves, shop
+- `js/editor.js` – level editor for players ("Mina banor"): draw, test, play and share own levels by link
 - `tools/verify-levels.js` – solver that checks every level; the authority on solvability
 - `tools/difficulty.js` – calibrated difficulty measure: `node tools/difficulty.js [js/levels.js] [numbers or ids]`
 - `tools/human-tester.js` – person-like player; reports hidden complexity and decoys: `node tools/human-tester.js [js/levels.js] [numbers]`

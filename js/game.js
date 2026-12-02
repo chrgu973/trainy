@@ -246,11 +246,40 @@ const TUNNEL_COLORS = ['#8e44ad', '#e67e22', '#16a085', '#c0392b'];
 // ---------- Level loading ----------
 function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 
+// Player-made levels (js/editor.js): null for the built-in levels, otherwise
+// { kind: 'edit' | 'test' | 'play', ... }. They never touch stars or shop coins in `save`.
+let custom = null;
+
 function loadLevel(i) {
+  custom = null;
   levelIndex = i;
-  L = LEVELS[i];
+  openLevel(LEVELS[i], `Bana ${i + 1}: ${LEVELS[i].name}`, LEVELS[i].tip);
+}
+
+// Show a level definition on the board, ready to build on
+function openLevel(def, title, tip) {
+  parseLevel(def, custom ? 0 : levelIndex);
+  selected = PIECE_TYPES.find((t) => invCount(t) > 0) || 'straight';
+  mode = 'build';
+  run = null;
+  particles = [];
+  resize();
+  $('levelTitle').textContent = title;
+  $('tip').textContent = '💡 ' + tip;
+  $('tip').classList.toggle('hidden', !tip);
+  buildPieceButtons();
+  updateUI();
+  showScreen('game');
+}
+
+// Read a level definition into the board state (cells, tunnels, switches, train, ...).
+// The editor calls this after every change to redraw its draft.
+function parseLevel(def, seedBase = 0) {
+  L = def;
+  const i = seedBase;
   rows = L.map.length; cols = L.map[0].length;
   cells = [];
+  startCell = null; goalCell = null;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const ch = L.map[y][x];
@@ -271,7 +300,12 @@ function loadLevel(i) {
     }
   }
   portals = new Map();
-  (L.tunnels || []).forEach(([[ax, ay, as], [bx, by, bs]], k) => {
+  (L.tunnels || []).forEach(([[ax, ay, as], end2], k) => {
+    if (!end2) { // a half-built tunnel in the editor: drawn, never driven through
+      portals.set(ay * cols + ax, { side: DIR[as], to: null, outDir: DIR[as], color: TUNNEL_COLORS[k % 4] });
+      return;
+    }
+    const [bx, by, bs] = end2;
     portals.set(ay * cols + ax, { side: DIR[as], to: [bx, by], outDir: DIR[bs], color: TUNNEL_COLORS[k % 4] });
     portals.set(by * cols + bx, { side: DIR[bs], to: [ax, ay], outDir: DIR[as], color: TUNNEL_COLORS[k % 4] });
   });
@@ -300,16 +334,6 @@ function loadLevel(i) {
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   placed = new Map();
-  selected = PIECE_TYPES.find((t) => invCount(t) > 0) || 'straight';
-  mode = 'build';
-  run = null;
-  particles = [];
-  resize();
-  $('levelTitle').textContent = `Bana ${i + 1}: ${L.name}`;
-  $('tip').textContent = '💡 ' + L.tip;
-  buildPieceButtons();
-  updateUI();
-  showScreen('game');
 }
 
 // Must match the narrow-layout media query in style.css.
@@ -372,8 +396,14 @@ function showScreen(which) {
   $('gameScreen').classList.toggle('hidden', which !== 'game');
   $('levelScreen').classList.toggle('hidden', which !== 'levels');
   $('shopScreen').classList.toggle('hidden', which !== 'shop');
+  $('mineScreen').classList.toggle('hidden', which !== 'mine');
+  if (which !== 'game') { custom = null; if (mode === 'edit') mode = 'build'; }
+  // The editor has its own panel in place of the piece panel
+  $('panel').classList.toggle('hidden', mode === 'edit');
+  $('editPanel').classList.toggle('hidden', mode !== 'edit');
   if (which === 'levels') { buildLevelGrid(); $('levelTitle').textContent = ''; }
   if (which === 'shop') { buildShop(); $('levelTitle').textContent = ''; }
+  if (which === 'mine') { buildMyLevels(); $('levelTitle').textContent = ''; }
 }
 
 function buildPieceButtons() {
@@ -408,7 +438,7 @@ function updateUI() {
     const left = leftCount(t);
     b.classList.toggle('selected', t === selected);
     b.classList.toggle('empty', left <= 0);
-    b.querySelector('.count').textContent = '× ' + left;
+    b.querySelector('.count').textContent = custom && custom.kind === 'test' ? '∞' : '× ' + left;
     const c2 = b.querySelector('canvas').getContext('2d');
     c2.clearRect(0, 0, 96, 96);
     drawPieceIcon(c2, t, ghostO[t]);
@@ -418,6 +448,8 @@ function updateUI() {
   btn.textContent = running ? '■ Stoppa' : '▶ Kör!';
   btn.className = 'big ' + (running ? 'stop' : 'go');
   $('btnClear').disabled = running;
+  $('btnBackToEdit').classList.toggle('hidden', !(custom && custom.kind === 'test'));
+  $('btnBackToEdit').disabled = running;
   const total = cells.filter((c) => c.coin).length;
   const got = run ? run.coinsTaken.size : 0;
   $('coinInfo').textContent = `🪙 Mynt: ${got} / ${total}`;
@@ -454,11 +486,14 @@ function buildLevelGrid() {
   });
 }
 
-function showOverlay({ icon, title, stars = null, text, extra = '', buttons }) {
+// field: optional read-only text (e.g. a link to copy)
+function showOverlay({ icon, title, stars = null, text, extra = '', field = null, buttons }) {
   $('ovIcon').textContent = icon;
   $('ovTitle').textContent = title;
   $('ovText').textContent = text;
   $('ovExtra').textContent = extra;
+  $('ovField').classList.toggle('hidden', field === null);
+  $('ovField').value = field || '';
   $('ovStars').innerHTML = stars === null ? '' :
     [0, 1, 2].map((k) => `<span class="${k < stars ? '' : 'off'}">⭐</span>`).join('');
   const bb = $('ovButtons');
@@ -467,7 +502,7 @@ function showOverlay({ icon, title, stars = null, text, extra = '', buttons }) {
     const b = document.createElement('button');
     b.textContent = btn.label;
     if (btn.alt) b.className = 'alt';
-    b.addEventListener('click', () => { hideOverlay(); btn.onClick(); });
+    b.addEventListener('click', () => { if (!btn.keepOpen) hideOverlay(); btn.onClick(); });
     bb.appendChild(b);
   }
   $('overlay').classList.remove('hidden');
@@ -535,6 +570,10 @@ canvas.addEventListener('pointerdown', (ev) => {
   Sound.init();
   lastPointer = ev.pointerType;
   const c = cellFromEvent(ev);
+  if (mode === 'edit') {
+    if (ev.pointerType !== 'mouse' || ev.button === 0) editorPointerDown(c, ev);
+    return;
+  }
   if (ev.pointerType === 'mouse') {
     if (ev.button === 0) tapCell(c);
     return;
@@ -552,24 +591,32 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 canvas.addEventListener('pointermove', (ev) => {
   const c = cellFromEvent(ev);
+  if (mode === 'edit') {
+    hover = ev.pointerType === 'mouse' && c ? { x: c.x, y: c.y } : null;
+    editorPointerMove(c, ev);
+    return;
+  }
   if (ev.pointerType === 'mouse') { hover = c ? { x: c.x, y: c.y } : null; return; }
   // Sliding the finger to another cell cancels the tap / long press.
   if (press && press.id === ev.pointerId && c !== press.c) cancelPress();
 });
 
 canvas.addEventListener('pointerup', (ev) => {
+  if (mode === 'edit') { editorPointerUp(ev); return; }
   if (ev.pointerType === 'mouse' || !press || press.id !== ev.pointerId) return;
   Sound.init(); // iOS only unlocks audio on touch end
   const { c, long } = press;
   cancelPress();
   if (!long) tapCell(c);
 });
-canvas.addEventListener('pointercancel', cancelPress);
+canvas.addEventListener('pointercancel', (ev) => { cancelPress(); if (mode === 'edit') editorPointerUp(ev); });
 canvas.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') hover = null; });
 
 canvas.addEventListener('contextmenu', (ev) => {
   ev.preventDefault();
-  if (lastPointer === 'mouse') removeAt(cellFromEvent(ev)); // touch long press is handled above
+  if (lastPointer !== 'mouse') return; // touch long press is handled above
+  if (mode === 'edit') editorErase(cellFromEvent(ev));
+  else removeAt(cellFromEvent(ev));
 });
 
 canvas.addEventListener('wheel', (ev) => {
@@ -588,6 +635,7 @@ canvas.addEventListener('wheel', (ev) => {
 
 window.addEventListener('keydown', (ev) => {
   if (!L || !$('overlay').classList.contains('hidden') || $('gameScreen').classList.contains('hidden')) return;
+  if (mode === 'edit' || /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
   if (ev.key === 'r' || ev.key === 'R') { if (mode === 'build') rotateGhost(); }
   else if (/^[1-5]$/.test(ev.key)) {
     const t = PIECE_TYPES[+ev.key - 1];
@@ -599,7 +647,10 @@ window.addEventListener('resize', resize);
 
 $('btnRun').addEventListener('click', () => { Sound.init(); toggleRun(); });
 $('btnClear').addEventListener('click', () => { if (mode === 'build') { placed.clear(); Sound.remove(); updateUI(); } });
-$('btnLevels').addEventListener('click', () => { stopRun(); hideOverlay(); showScreen('levels'); });
+$('btnLevels').addEventListener('click', () => {
+  const mine = custom && !$('gameScreen').classList.contains('hidden'); // from an own level, back to "Mina banor"
+  stopRun(); hideOverlay(); showScreen(mine ? 'mine' : 'levels');
+});
 $('btnShop').addEventListener('click', () => { Sound.init(); showScreen('shop'); });
 $('btnShopBack').addEventListener('click', () => showScreen('levels'));
 $('btnSound').addEventListener('click', () => {
@@ -873,7 +924,7 @@ function startRun() {
 }
 
 function stopRun() {
-  if (mode === 'build') return;
+  if (mode === 'build' || mode === 'edit') return;
   mode = 'build';
   run = null;
   particles = particles.filter((p) => p.kind === 'confetti');
@@ -884,7 +935,9 @@ function finishRun() {
   mode = 'result';
   updateUI();
   const r = run;
-  if (r.result === 'win') {
+  if (r.result === 'win' && custom) {
+    customWin(r); // js/editor.js: player-made levels never pay shop coins
+  } else if (r.result === 'win') {
     const stars = Math.min(3, 1 + r.coinsTaken.size);
     save.stars[L.id] = Math.max(starsFor(levelIndex), stars);
     const before = save.coins[L.id] || 0, got = r.coinsTaken.size;
@@ -1834,9 +1887,10 @@ function draw() {
   // Ground
   ctx.drawImage(bgCanvas, 0, 0, cols * s, rows * s);
   drawWaterShine();
-  // Faint grid in build mode
-  if (mode === 'build') {
-    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+  // Faint grid in build mode (stronger in the editor)
+  if (mode === 'build' || mode === 'edit') {
+    ctx.strokeStyle = mode === 'edit' ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.16)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 1; x < cols; x++) { ctx.moveTo(x * s + 0.5, 0); ctx.lineTo(x * s + 0.5, rows * s); }
     for (let y = 1; y < rows; y++) { ctx.moveTo(0, y * s + 0.5); ctx.lineTo(cols * s, y * s + 0.5); }
@@ -1879,13 +1933,17 @@ function draw() {
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);
     }
   }
-  if (errorFlash) {
+  if (mode === 'edit' && hover) {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.strokeRect(hover.x * s + 2, hover.y * s + 2, s - 4, s - 4);
+  }
+  if (errorFlash && cells[errorFlash.idx]) {
     const c = cells[errorFlash.idx];
     ctx.fillStyle = `rgba(231,76,60,${errorFlash.t})`;
     ctx.fillRect(c.x * s, c.y * s, s, s);
   }
   // Train, then everything that is taller than the train
-  drawTrain();
+  if (startCell) drawTrain(); else badgePose = null;
   for (const c of cells) {
     if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
     if (c.terrain === 'tree') drawTreeTop(c, c.x * s, c.y * s);

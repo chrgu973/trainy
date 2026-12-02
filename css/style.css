@@ -83,7 +83,7 @@ main {
   max-width: 100%;
 }
 
-#panel {
+#panel, #editPanel {
   width: 260px;
   background: #fff;
   border-radius: 16px;
@@ -121,6 +121,58 @@ main {
 #trainInfo small { display: block; font-size: 12px; color: #777; }
 #trainInfo small.deliver { font-size: 14px; color: #6e4318; font-weight: bold; margin-top: 2px; }
 
+#btnBackToEdit { margin-top: 8px; }
+
+/* Level editor */
+.ed-name { display: block; font-weight: bold; font-size: 15px; }
+.ed-name input {
+  display: block; width: 100%; margin-top: 4px; padding: 8px 10px;
+  font: inherit; font-size: 17px; border: 2px solid #ccc; border-radius: 10px;
+  user-select: text; -webkit-user-select: text;
+}
+.ed-name input:focus { outline: none; border-color: #2980b9; }
+.ed-size { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; font-size: 15px; }
+.ed-size span { display: block; font-weight: bold; margin-bottom: 4px; }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.ed-size button.small { padding: 4px 12px; font-size: 18px; }
+.ed-size b { min-width: 22px; text-align: center; font-size: 17px; }
+#edTools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tool-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 2px; background: #f4f4f4; border: 3px solid transparent; border-radius: 12px;
+  font-size: 13px; color: #333;
+}
+.tool-btn canvas { width: 40px; height: 40px; border-radius: 6px; }
+.tool-btn.selected { border-color: #2980b9; background: #eaf4fb; }
+#edHint { min-height: 3.2em; margin: 10px 0 0; font-size: 14px; color: #555; line-height: 1.4; }
+#editPanel .actions button.small { width: 100%; }
+#edStatus { margin-top: 10px; text-align: center; font-size: 15px; color: #b9770e; font-weight: bold; }
+#edStatus.ok { color: #1e8449; }
+
+/* My levels */
+button.mine { background: #8e44ad; color: #fff; box-shadow: 0 3px 0 #6c3483; }
+button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
+#mineScreen { max-width: 960px; margin: 24px auto; padding: 0 12px; }
+.my-empty { text-align: center; font-size: 18px; margin: 40px 0; }
+#myLevelList { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 16px; }
+.my-level { position: relative; background: #fff; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 4px 0 #ccc; }
+.my-level canvas { width: 100%; aspect-ratio: 240 / 150; display: block; }
+.my-level .shop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 2px; }
+.my-status { font-size: 15px; color: #777; margin-bottom: 8px; min-height: 1.4em; }
+.my-buttons { display: flex; gap: 6px; }
+.my-buttons button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; }
+.my-buttons button.play { background: #27ae60; box-shadow: 0 3px 0 #1e8449; }
+.my-buttons button.edit { background: #2980b9; box-shadow: 0 3px 0 #1f618d; }
+.my-buttons button.share { background: #f39c12; box-shadow: 0 3px 0 #b9770e; }
+.my-buttons button.delete {
+  position: absolute; top: 14px; right: 14px; padding: 4px 7px; font-size: 16px;
+  background: rgba(255,255,255,.9); box-shadow: 0 2px 0 #bbb;
+}
+#ovField {
+  width: 100%; margin: 10px 0 0; padding: 8px; font: inherit; font-size: 13px;
+  border: 2px solid #ccc; border-radius: 8px; user-select: text; -webkit-user-select: text;
+}
+
 /* Level select */
 #levelScreen { max-width: 960px; margin: 30px auto; text-align: center; }
 #levelGrid {
@@ -151,7 +203,7 @@ main {
 .level-btn.locked .num { color: #999; }
 
 /* Wallet and shop */
-.wallet-row { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 6px; }
+.wallet-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; margin-top: 6px; }
 .wallet { font-size: 20px; font-weight: bold; color: #7a5a00; background: #fff6cc; border-radius: 12px; padding: 6px 14px; }
 button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
 #shopScreen { max-width: 960px; margin: 24px auto; padding: 0 12px; }
@@ -213,8 +265,10 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
   header h1 { font-size: 22px; }
   #levelTitle { font-size: 16px; }
   main { padding: 12px; gap: 12px; }
-  #panel { width: 220px; padding: 12px; }
+  #panel, #editPanel { width: 220px; padding: 12px; }
   #panel h2 { display: none; }
+  .tool-btn canvas { width: 32px; height: 32px; }
+  #edHint { min-height: 0; }
   .piece-btn { padding: 4px 8px; font-size: 16px; }
   .piece-btn canvas { width: 40px; height: 40px; }
   button.big { padding: 10px; font-size: 20px; margin: 10px 0 6px; }
@@ -232,7 +286,15 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
   /* Let canvas, panel and tip be ordered independently */
   #boardWrap { display: contents; }
   #board { order: 0; }
-  #panel { order: 1; width: 100%; max-width: 520px; padding: 10px; }
+  #panel, #editPanel { order: 1; width: 100%; max-width: 520px; padding: 10px; }
+  #edTools { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .tool-btn { font-size: 11px; padding: 4px 1px; }
+  .tool-btn canvas { width: 34px; height: 34px; }
+  #edHint { min-height: 0; margin-top: 6px; }
+  .ed-size { margin: 8px 0; }
+  #editPanel .actions button.small { width: auto; }
+  #mineScreen { margin: 12px auto; }
+  #myLevelList { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
   #tip { order: 2; margin-top: 0; max-width: 100%; font-size: 15px; }
 
   #panel h2 { display: none; }

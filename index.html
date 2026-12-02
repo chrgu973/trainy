@@ -27,6 +27,7 @@
       <div class="actions">
         <button id="btnRun" class="big go">▶ Kör!</button>
         <button id="btnClear" class="small">Rensa allt</button>
+        <button id="btnBackToEdit" class="small hidden">✏️ Ändra banan</button>
       </div>
       <div id="coinInfo"></div>
       <div id="trainInfo" class="hidden"></div>
@@ -41,6 +42,27 @@
         <b>Tryck på vald bit här ovanför:</b> vrid innan du lägger
       </p>
     </aside>
+    <aside id="editPanel" class="hidden">
+      <label class="ed-name">Banans namn
+        <input id="edName" maxlength="24" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="ed-size">
+        <div><span>Bredd</span>
+          <div class="stepper"><button class="small" data-size="-1,0" title="Smalare">−</button><b id="edW"></b><button class="small" data-size="1,0" title="Bredare">+</button></div>
+        </div>
+        <div><span>Höjd</span>
+          <div class="stepper"><button class="small" data-size="0,-1" title="Lägre">−</button><b id="edH"></b><button class="small" data-size="0,1" title="Högre">+</button></div>
+        </div>
+      </div>
+      <div id="edTools"></div>
+      <p id="edHint"></p>
+      <div class="actions">
+        <button id="btnTest" class="big go">▶ Testa banan</button>
+        <button id="btnEdDone" class="small">✔ Klar</button>
+      </div>
+      <div id="edStatus"></div>
+      <p class="help help-mouse"><b>Högerklick:</b> sudda en ruta</p>
+    </aside>
   </main>
 
   <section id="levelScreen" class="hidden">
@@ -48,6 +70,7 @@
     <div class="wallet-row">
       <span id="wallet" class="wallet"></span>
       <button id="btnShop" class="small shop">🛒 Butik</button>
+      <button id="btnMine" class="small mine">🛠️ Mina banor</button>
     </div>
     <div id="levelGrid"></div>
     <button id="btnReset" class="small subtle">Börja om från början</button>
@@ -63,6 +86,17 @@
     <div id="shopList"></div>
   </section>
 
+  <section id="mineScreen" class="hidden">
+    <div class="shop-head">
+      <button id="btnMineBack" class="small">← Banor</button>
+      <h2>Mina banor</h2>
+      <button id="btnNewLevel" class="small new">➕ Ny bana</button>
+    </div>
+    <p class="shop-help">Rita en egen bana, testa att den går att klara och dela den med en kompis!</p>
+    <p id="myEmpty" class="my-empty">Du har inga egna banor än. Tryck på <b>➕ Ny bana</b> för att börja.</p>
+    <div id="myLevelList"></div>
+  </section>
+
   <div id="overlay" class="hidden">
     <div class="card">
       <div id="ovIcon"></div>
@@ -70,11 +104,13 @@
       <div id="ovStars"></div>
       <p id="ovText"></p>
       <p id="ovExtra"></p>
+      <input id="ovField" class="hidden" readonly>
       <div id="ovButtons"></div>
     </div>
   </div>
 
   <script src="js/levels.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/editor.js"></script>
 </body>
 </html>

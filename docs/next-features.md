@@ -25,6 +25,27 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   hidden-complexity and decoy counts). Calibration against one player's ratings of all
   levels is in `docs/human-tester.md`.
 
+## In progress: level editor for players (first version published 2026-12-02)
+"🛠️ Mina banor" on the level screen. Code in `js/editor.js`; it reuses the game's board,
+drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edit'`).
+- **Draw**: name, size 4–12 × 3–9, tools grass (eraser), rock, tree, water, coin, start, goal,
+  tunnel (up to 4 pairs) and locked grey track. Tap a start/goal/tunnel again to rotate it,
+  tap grey track again to change its shape; drag to paint terrain; right-click erases.
+- **Test**: the maker solves their own map with unlimited pieces (bridges only if there is
+  water) and must take every coin. The pieces the train drove over become the level's `inv`
+  (same rule as the built-in levels). Any map change clears `inv` until it is tested again.
+- **Play / share**: tested levels can be played (best stars kept on the level) and shared as
+  `?bana=<code>` (level JSON in URL-safe base64, checked carefully when opened). A level
+  opened from a link is added to "Mina banor" once, marked 🎁.
+- Stored in localStorage key `tagbanan-egna-v1`, separate from the main save. Own levels
+  never give shop coins or stars in the main save (no coin farming).
+- Tested in headless Chrome at desktop and phone size (draw, test, pieces counted only on
+  the route, play, share link, friend opens it, bad link, built-in levels unchanged).
+- **Next for the editor**: playtest with a child; switches, gates/levers, load stations and
+  train weight (need extra settings UI); undo; maybe a "Tom karta" button.
+- Known, not from the editor: 🪙 (and 🪨) emoji show as empty boxes on Windows 10 fonts
+  (wallet and coin counter). The editor draws its tool icons on canvas for this reason.
+
 ## In progress: a level that is really difficulty 5
 No level has been rated 5 yet. The player's hardest so far: Superexpressen and
 Tunnelmästaren (4). Attempts designed with the calibrated measure
