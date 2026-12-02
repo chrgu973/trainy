@@ -144,6 +144,22 @@ told beforehand that all tunnels were decoys; never reveal tricks before a playt
 - Opening that pocket is not a fix: the tunnel then becomes part of a shorter solution.
 - The score overshot: 11.5 predicted more than the player's 4s, but the level got 3–4.
   One data point; more decoys may stop working once a player suspects them.
+
+### Nystanet (2026-12-02): second attempt, with several crossings
+9×7 with tunnels, 27 pieces (3 crossings), one solution, about 950,000 blind steps,
+one plausible decoy tunnel; the route crosses itself three times. Measure without a
+crossing bonus: 9.5 (around the player's 4s). Player: **3–3.5**.
+- **Obvious bottlenecks give the plan away.** One tunnel was clearly the only way to the
+  goal, so it was no decision: it gave the skeleton of the route at once, and the rest was
+  "quite straightforward". The solver does not reason like that, so blind steps count
+  possibilities a person rules out at a glance. Both difficulty-5 attempts were rated
+  lower than the measure predicted for this reason.
+- Three crossings made it "a little bit tricky": they add something, but not much.
+- Idea for a better measure: give the solver the deductions a person makes first (cells
+  and elements every route must use, because they are the only connection to the goal or
+  to a coin) and count blind steps on what is left.
+- Idea for design: avoid a single obvious way into the goal or to a coin; keep several
+  plausible routes open until late, so the wrong choice is only discovered far along.
   A round of ratings from a child would show whether the tester's idea holds for them.
 
 ## Current results (selection)
