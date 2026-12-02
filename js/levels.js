@@ -681,6 +681,23 @@ const LEVELS = [
     tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']], [[9, 0, 'S'], [0, 7, 'E']]],
     inv: { straight: 14, curve: 14, cross: 1 },
   },
+  {
+    id: 'nystanet',
+    name: 'Nystanet',
+    tip: 'En riktig utmaning. Ta god tid på dig!',
+    map: [
+      'A..O#...#',
+      '##.....c.',
+      '.c.#..O..',
+      '..T...T#.',
+      '..O..T..T',
+      '....#.O.B',
+      '#T.##...T',
+    ],
+    start: 'E', goal: 'W',
+    tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']]],
+    inv: { straight: 9, curve: 15, cross: 3 },
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = LEVELS;
