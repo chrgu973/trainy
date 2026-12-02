@@ -160,6 +160,27 @@ crossing bonus: 9.5 (around the player's 4s). Player: **3–3.5**.
   to a coin) and count blind steps on what is left.
 - Idea for design: avoid a single obvious way into the goal or to a coin; keep several
   plausible routes open until late, so the wrong choice is only discovered far along.
+
+### Tried: blind steps with person-like deductions (2026-12-02)
+The blind solver was given a person's view of the board: a route that walls off a coin it
+still needs, the goal, or the only way to them is abandoned at once. (On switch levels this
+cannot be used: the train may drive its own track again through the merge.)
+Compared with all 40 ratings (Slalom 1.5, Labyrinten 3.5, Nystanet 3.25):
+
+| Measure | Correlation | Exact | Within one |
+|---|---|---|---|
+| log blind | 0.72 | 25 | 39 |
+| log blind with deductions | 0.67 | 24 | 38 |
+| log blind + pieces + 0.5 decoys | **0.73** | **30** | 38 |
+| log blind with deductions + pieces + 0.5 decoys | 0.72 | 30 | 38 |
+
+- It does not predict better, so **log blind + pieces + decoys stays the measure**.
+- It explains Nystanet (951,128 blind steps, only 21,693 with deductions) but not much else.
+- It is useful as a **design filter**: how much a level loses to the deductions shows whether
+  it has an obvious skeleton. Nystanet lost 44×, Labyrinten less than 2×. A real 5 should
+  stay hard after the obvious deductions.
+- Most ratings are 1s from one player, so around 0.7 may be close to what this data can
+  separate.
   A round of ratings from a child would show whether the tester's idea holds for them.
 
 ## Current results (selection)
