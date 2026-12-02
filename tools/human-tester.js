@@ -2,7 +2,10 @@
 // tools/verify-levels.js stays the authority on solvability; this tool only rates difficulty.
 //
 // The simulated player builds along the train's path, greedily heading for the nearest
-// uncollected coin (then the goal), looking only LOOKAHEAD cells ahead. It never backtracks.
+// uncollected coin (then the goal), looking only a few cells ahead (more on small boards,
+// which a person sees all at once). It never backtracks. Like a person it reads the rules
+// shown on the board (bridge signs, the train's weight) and does not walk into a trap they
+// make obvious. It also sees closed gates and heads for their levers.
 // When a route fails it "presses Kör" and starts over with a plan that changes the choices it
 // was least sure about (see play), up to MAX_ATTEMPTS times.
 //
@@ -11,7 +14,8 @@ const path = require('path');
 const { solve } = require('./verify-levels.js');
 
 const MAX_ATTEMPTS = 50;
-const LOOKAHEAD = 3;
+// How many pieces ahead the player thinks, by board size (cells)
+const lookahead = (cells) => (cells <= 30 ? 5 : cells <= 48 ? 4 : 3);
 // First guess; tune by comparing with how hard levels feel when we play them ourselves.
 const WEIGHTS = { attempt: 1, trap: 4, early: 5, odd: 3, pressure: 5 };
 
@@ -48,21 +52,31 @@ function parse(L) {
   }
   (L.switches || []).forEach((s, k) => G.switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b] }));
   for (const c of L.cargo || []) G.cargo.set(c.at[1] * W + c.at[0], { ns: c.axis === 'NS', delta: c.kind === 'load' ? 1 : -1 });
+  G.gates = new Map(); G.levers = new Map();
+  (L.gates || []).forEach((g, k) => {
+    G.gates.set(g.at[1] * W + g.at[0], { k, ns: g.axis === 'NS' });
+    G.levers.set(g.lever[1] * W + g.lever[0], { k, ns: g.leverAxis === 'NS' });
+  });
   G.train = { wagons: 2, load: 0, ...(L.train || {}) };
   G.deliver = L.deliver || 0;
   G.gs = DIRS[L.goal];
   G.dist = new Map(); // target cell -> BFS distance map
+  G.hasWater = G.cells.some((c) => c.ch === '~');
+  G.lookahead = lookahead(G.cells.length);
   return G;
 }
 
 // Grid distance to a target, as a person would judge it: walk around rocks and trees,
-// tunnels connect their two openings.
-function distMap(G, target) {
-  if (G.dist.has(target)) return G.dist.get(target);
+// tunnels connect their two openings. land = true: water cannot be crossed either.
+// closed = bitmask of gates that count as walls.
+function distMap(G, target, land = false, closed = 0) {
+  const ck = target + (land ? 'L' : '') + ':' + closed;
+  if (G.dist.has(ck)) return G.dist.get(ck);
   const d = new Array(G.cells.length).fill(Infinity);
   d[target] = 0;
   const q = [target];
-  const passable = (i) => !'#TA'.includes(G.cells[i].ch);
+  const passable = (i) => !(land ? '#TA~' : '#TA').includes(G.cells[i].ch) &&
+    !(G.gates.has(i) && (closed & (1 << G.gates.get(i).k)));
   while (q.length) {
     const i = q.shift(), x = i % G.W, y = Math.floor(i / G.W);
     const next = [];
@@ -73,13 +87,13 @@ function distMap(G, target) {
     if (G.portals.has(i)) { const [tx, ty] = G.portals.get(i).to; next.push(ty * G.W + tx); }
     for (const j of next) if (d[j] === Infinity && passable(j)) { d[j] = d[i] + 1; q.push(j); }
   }
-  G.dist.set(target, d);
+  G.dist.set(ck, d);
   return d;
 }
 
 function initState(G, inv) {
   return { x: G.start[0], y: G.start[1], dir: DIRS[G.L.start], placed: new Map(), left: { ...inv },
-    got: new Set(), sw: 0, load: G.train.load, pieces: 0, seen: new Set(), log: [], swap: true };
+    got: new Set(), sw: 0, load: G.train.load, open: 0, pieces: 0, seen: new Set(), log: [], swap: true };
 }
 function clone(st) {
   return { ...st, placed: new Map(st.placed), left: { ...st.left }, got: new Set(st.got), seen: new Set(st.seen), log: [] };
@@ -99,7 +113,7 @@ function advance(G, st, onStep = null) {
       if (st.got.size < G.coins.length || st.load < G.deliver) return { type: 'fail', reason: 'early' };
       return { type: 'win' };
     }
-    const key = i * 4 + entry + ':' + st.sw + ':' + st.load;
+    const key = i * 4 + entry + ':' + st.sw + ':' + st.load + ':' + st.open;
     if (st.seen.has(key)) return { type: 'fail', reason: 'loop' };
     st.seen.add(key);
     const step = (x, y, dir, extra) => {
@@ -118,6 +132,20 @@ function advance(G, st, onStep = null) {
       if (entry === s.stem) { const bit = 1 << s.k; const ex = (st.sw & bit) ? s.b : s.a; st.sw ^= bit; step(nx, ny, ex, { switchStem: s.k }); }
       else if (entry === s.a || entry === s.b) step(nx, ny, s.stem, {});
       else return { type: 'fail', reason: 'mismatch' };
+      continue;
+    }
+    if (c.ch === 'G') {
+      const g = G.gates.get(i);
+      if ((entry % 2 === 0) !== g.ns) return { type: 'fail', reason: 'mismatch' };
+      if (!(st.open & (1 << g.k))) return { type: 'fail', reason: 'gate' };
+      step(nx, ny, (entry + 2) % 4, {});
+      continue;
+    }
+    if (c.ch === 'K') {
+      const g = G.levers.get(i);
+      if ((entry % 2 === 0) !== g.ns) return { type: 'fail', reason: 'mismatch' };
+      st.open |= 1 << g.k;
+      step(nx, ny, (entry + 2) % 4, { lever: true });
       continue;
     }
     if (c.ch === 'L') {
@@ -189,8 +217,19 @@ function objectives(G, st) {
   if (bridges.length && weight(G, st) > Math.max(...bridges.map((b) => BRIDGE_MAX[b])) && stations(-1).length) {
     open += 1; cells.push(...stations(-1));
   }
+  // The player sees a closed gate and its lever in the same colour and plans to pull the
+  // lever: levers of closed gates are targets too.
+  const closed = closedGates(G, st);
+  for (const [i, g] of G.levers) if (closed & (1 << g.k)) { open += 1; cells.push(i); }
   if (!cells.length) cells.push(G.goal[1] * G.W + G.goal[0]);
   return { open, cells };
+}
+
+// Gates the player can see are still closed (bitmask); they count as walls for distances
+function closedGates(G, st) {
+  let closed = 0;
+  for (const g of G.gates.values()) if (!(st.open & (1 << g.k))) closed |= 1 << g.k;
+  return closed;
 }
 
 // How far from what the player is aiming for (lower is better)
@@ -199,14 +238,29 @@ function progress(G, st) {
   if (nx < 0 || ny < 0 || nx >= G.W || ny >= G.H) return 1e6;
   const head = ny * G.W + nx;
   const { open, cells } = objectives(G, st);
-  const d = Math.min(...cells.map((c) => distMap(G, c)[head]));
+  const d = Math.min(...cells.map((c) => distMap(G, c, false, closedGates(G, st))[head]));
   return open * 100 + (d === Infinity ? 99 : d);
+}
+
+// A person reads the bridge signs and the train's weight: a plan that leaves the train too
+// heavy for every bridge it can still use, while a target lies across water, is hopeless
+// (unless an unload station can still be reached over land).
+function doomed(G, st) {
+  if (!G.hasWater) return false;
+  const caps = Object.keys(BRIDGE_MAX).filter((b) => st.left[b] > 0).map((b) => BRIDGE_MAX[b]);
+  for (const p of st.placed.values()) if (BRIDGE_MAX[p.type]) caps.push(BRIDGE_MAX[p.type]);
+  if (caps.length && weight(G, st) <= Math.max(...caps)) return false;
+  const nx = st.x + DX[st.dir], ny = st.y + DY[st.dir];
+  if (nx < 0 || ny < 0 || nx >= G.W || ny >= G.H) return false;
+  const head = ny * G.W + nx;
+  for (const [i, c] of G.cargo) if (c.delta < 0 && distMap(G, i, true)[head] < Infinity) return false;
+  return objectives(G, st).cells.some((t) => distMap(G, t, true)[head] === Infinity && distMap(G, t)[head] < Infinity);
 }
 
 function look(G, st, depth) {
   const r = advance(G, st);
   if (r.type === 'win') return -1e6;
-  if (r.type === 'fail') return 1e6;
+  if (r.type === 'fail' || doomed(G, st)) return 1e6;
   const here = progress(G, st);
   if (depth === 0) return here;
   let best = 1e6;
@@ -235,7 +289,7 @@ function runPlan(G, inv, plan) {
     const scored = options(G, st, r.i, r.entry).map((opt) => {
       const s2 = clone(st);
       place(G, s2, r.i, opt);
-      return { opt, sc: look(G, s2, LOOKAHEAD - 1) };
+      return { opt, sc: look(G, s2, G.lookahead - 1) };
     });
     if (!scored.length) return { result: { type: 'fail', reason: 'stuck' }, decisions, pieces: st.pieces };
     scored.sort((a, b) => a.sc - b.sc); // stable: straight before turns on ties
@@ -275,27 +329,84 @@ function play(G, inv) {
   return { attempts: MAX_ATTEMPTS, deadEnds, solved: false, earliestRethink: Infinity };
 }
 
-// Counter-intuitive moves in the real (solver) solution: replay it and count steps that go
-// away from the target, cells the train passes twice, repeated switch passes, load changes
-// and tunnel trips.
+// Counter-intuitive moves in the real (solver) solution. Replays it and counts:
+//   away      steps that go away from what the player is aiming for
+//   crossing  cells the train passes twice: the first pass must leave room for the second
+//   switch    switch passes after the first: the arrow only shows the next pass, the rest
+//             must be counted ahead
+//   entry     the goal must be entered from another side than the one facing the train's
+//             natural approach, so a turn or loop has to be planned well before the goal
+//   coinOrder coins taken in another order than nearest first
+//   locked    grey (locked) track entered from its far end, or reachable grey track that
+//             the solution never uses: it looks like a shortcut but is not
+//   cargo     load changes;  tunnel  tunnel trips
 function oddMoves(G, placed) {
   const st = { ...initState(G, {}), swap: false };
   for (const [i, type, o] of placed) st.placed.set(i, { type, o });
-  let prev = progress(G, st), awaySteps = 0;
+  let prev = progress(G, st), away = 0;
   advance(G, st, () => {
     const now = progress(G, st);
-    if (now > prev && prev < 1e5) awaySteps++;
+    if (now > prev && prev < 1e5) away++;
     prev = now;
   });
+  const log = st.log;
   const visits = new Map();
-  for (const e of st.log) visits.set(e.i, (visits.get(e.i) || 0) + 1);
-  const selfCross = [...visits.values()].filter((v) => v > 1).length;
+  for (const e of log) visits.set(e.i, (visits.get(e.i) || 0) + 1);
+  const crossing = [...visits.values()].filter((v) => v > 1).length;
   const stem = new Map();
-  for (const e of st.log) if (e.switchStem !== undefined) stem.set(e.switchStem, (stem.get(e.switchStem) || 0) + 1);
-  const switchRepeats = [...stem.values()].reduce((n, v) => n + v - 1, 0);
-  const cargo = st.log.filter((e) => e.cargo).length;
-  const tunnels = st.log.filter((e) => e.tunnel).length;
-  return { awaySteps, selfCross, switchRepeats, cargo, tunnels };
+  for (const e of log) if (e.switchStem !== undefined) stem.set(e.switchStem, (stem.get(e.switchStem) || 0) + 1);
+  const switchCount = [...stem.values()].reduce((n, v) => n + v - 1, 0);
+  const cargo = log.filter((e) => e.cargo).length;
+  const tunnels = log.filter((e) => e.tunnel).length;
+
+  // Coin order and entry side
+  const startI = G.start[1] * G.W + G.start[0];
+  const coinsInOrder = [];
+  for (const e of log) if (G.coins.includes(e.i) && !coinsInOrder.includes(e.i)) coinsInOrder.push(e.i);
+  let coinOrder = 0, from = startI;
+  const left = new Set(G.coins);
+  for (const c of coinsInOrder) {
+    const d = distMap(G, from);
+    const nearest = Math.min(...[...left].map((k) => d[k]));
+    if (d[c] > nearest) coinOrder++;
+    left.delete(c);
+    from = c;
+  }
+  const [gx, gy] = G.goal;
+  const px = from % G.W, py = Math.floor(from / G.W);
+  const dx = gx - px, dy = gy - py;
+  const natural = []; // on a diagonal both sides are natural
+  if (Math.abs(dx) >= Math.abs(dy)) natural.push(dx > 0 ? DIRS.W : DIRS.E);
+  if (Math.abs(dy) >= Math.abs(dx)) natural.push(dy > 0 ? DIRS.N : DIRS.S);
+  const entry = natural.includes(G.gs) ? 0 : 1;
+
+  // Misleading locked track
+  const fromStart = distMap(G, startI);
+  const fixed = (i) => G.cells[i] && G.cells[i].fixed && G.cells[i].fixed.type !== 'cross';
+  let locked = 0;
+  log.forEach((e, n) => {
+    if (!fixed(e.i) || (n > 0 && fixed(log[n - 1].i))) return; // only where a grey stretch starts
+    const x = e.i % G.W, y = Math.floor(e.i / G.W);
+    const exitSide = exitFor(G.cells[e.i].fixed, e.entry);
+    const nearEnd = (side) => { const a = x + DX[side], b = y + DY[side]; return a < 0 || b < 0 || a >= G.W || b >= G.H ? Infinity : fromStart[b * G.W + a]; };
+    if (exitSide >= 0 && nearEnd(e.entry) > nearEnd(exitSide) + 1) locked++;
+  });
+  // unused grey stretches (connected grey cells count once)
+  const seenGrey = new Set();
+  for (let i = 0; i < G.cells.length; i++) {
+    if (!fixed(i) || visits.has(i) || fromStart[i] === Infinity || seenGrey.has(i)) continue;
+    locked++;
+    const q = [i];
+    seenGrey.add(i);
+    while (q.length) {
+      const k = q.pop(), x = k % G.W, y = Math.floor(k / G.W);
+      for (let sd = 0; sd < 4; sd++) {
+        const a = x + DX[sd], b = y + DY[sd], j = b * G.W + a;
+        if (a >= 0 && b >= 0 && a < G.W && b < G.H && fixed(j) && !visits.has(j) && !seenGrey.has(j)) { seenGrey.add(j); q.push(j); }
+      }
+    }
+  }
+  return { away, crossing, switchCount, entry, coinOrder, locked, cargo, tunnels };
 }
 
 function rate(L) {
@@ -315,7 +426,8 @@ function rate(L) {
   const solLen = real.best.used;
   const trap = human.deadEnds.map((len) => Math.min(1, len / solLen)).filter((f) => f >= 0.5).reduce((n, f) => n + f, 0);
   const earlyTrap = human.solved && human.earliestRethink <= 2 ? 1 : 0; // the intuitive first moves are wrong
-  const oddCount = odd.awaySteps + 2 * odd.selfCross + 2 * odd.switchRepeats + odd.cargo + odd.tunnels;
+  const oddCount = odd.away + odd.cargo + odd.tunnels +
+    2 * (odd.crossing + odd.switchCount + odd.entry + odd.coinOrder + odd.locked);
   const score = WEIGHTS.attempt * human.attempts + WEIGHTS.trap * trap + WEIGHTS.early * earlyTrap +
     WEIGHTS.odd * oddCount + WEIGHTS.pressure * pressure;
   return { human, odd, oddCount, pressure, trap, earlyTrap, score: Math.round(score) };
@@ -334,7 +446,7 @@ if (require.main === module) {
     const o = r.odd;
     console.log(`${String(k + 1).padStart(2)}. ${L.name.padEnd(18)} score ${String(r.score).padStart(4)}${h.solved && h.attempts === 1 ? '  EASY' : ''}` +
       ` | ${tries}, traps ${r.trap.toFixed(1)}${r.earlyTrap ? ' (one near the start)' : ''}` +
-      ` | odd moves: away ${o.awaySteps}, own track ${o.selfCross}, switch ${o.switchRepeats}, cargo ${o.cargo}, tunnel ${o.tunnels}` +
+      ` | odd: away ${o.away}, crossing ${o.crossing}, switch ${o.switchCount}, entry ${o.entry}, coin order ${o.coinOrder}, locked ${o.locked}, cargo ${o.cargo}, tunnel ${o.tunnels}` +
       ` | piece pressure ${r.pressure ? 'yes' : 'no'}`);
   });
 }

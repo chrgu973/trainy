@@ -13,10 +13,17 @@ solvable with all coins using exactly its pieces. The tester only rates difficul
 A second solver that plays like a person instead of trying everything:
 
 1. **Greedy with short lookahead.** At each step it prefers moves that get closer to
-   the next target, looking at most 3 cells ahead. No full backtracking.
+   the next target, looking a few pieces ahead: 5 on boards up to 30 cells, 4 up to 48,
+   otherwise 3 (a person sees a small board all at once). No full backtracking.
    Targets: the nearest uncollected coin; load stations while crates are missing
    for the goal; unload stations while the train is too heavy for the bridges left;
    the goal when nothing else is left.
+   **It reads the rules shown on the board.** A plan that makes the train too heavy for
+   every bridge it can still use, while a target lies across water, counts as hopeless
+   (unless an unload station can still be reached over land). A trap that the bridge
+   signs and the weight on the train make obvious is not a trap for a person.
+   It also sees closed gates: they count as walls, and the lever of a closed gate is a
+   target (a person who sees a closed gate and a lever in the same colour pulls the lever).
 2. **Restarts, not backtracking.** When a route fails it "presses Kör" and starts
    over, up to 50 attempts.
 3. **Output per level:**
@@ -24,8 +31,18 @@ A second solver that plays like a person instead of trying everything:
    - traps: failed routes that got at least halfway, measured against the length
      of the real solution so big maps do not count more; plus whether the solution
      needs a different choice among the first 3 ("a trap near the start")
-   - counter-intuitive moves in the real solution: steps away from the target,
-     crossing own track, repeated switch passes, load/unload changes, tunnel trips
+   - counter-intuitive moves in the real solution (hidden complexity, which a person
+     cannot read off the board):
+     - **away**: steps that go away from what the player is aiming for
+     - **crossing**: cells passed twice; the first pass must leave room for the second
+     - **switch**: switch passes after the first; the arrow only shows the next pass,
+       the rest must be counted ahead
+     - **entry**: the goal must be entered from another side than the one facing the
+       train's natural approach, so a turn or loop has to be planned well before it
+     - **coin order**: coins taken in another order than nearest first
+     - **locked**: grey track entered from its far end, or reachable grey track that the
+       solution never uses (it looks like a shortcut but is not)
+     - **cargo** (load changes) and **tunnel** trips
    - piece pressure: does the best solution change with a few extra pieces?
      (if yes, the inventory is what makes the puzzle)
 4. **Difficulty score** = weighted sum of the above. Weights are a first guess
@@ -52,21 +69,41 @@ The tester now works like this instead:
 - When designing hard levels, aim for: at least one trap near the start, at least
   one counter-intuitive move, small map, few solutions.
 
-## First results
+## Calibration against real play
+Every time a level is played by a person, write down how it felt and compare with the
+tester. Adjust the tester (not the person) when they disagree.
+
+| Date | Level | Tester before | Person | Change | Tester after |
+|---|---|---|---|---|---|
+| 2026-12-02 | Lilla fällan (6×5, 10 pieces, 1 solution) | 163, 39 attempts | super easy, straightforward | rule awareness (bridge signs + train weight), lookahead by board size | 7, first attempt |
+
+What this taught us:
+- **Rules shown on the board are not traps.** The bridge sign (3), the weight on the
+  train (3) and the load station (+1) make it obvious that the bridges come before
+  loading. The tester only learned that by crashing.
+- **The tip did not matter.** The level would have been just as easy without it.
+- **Small boards are usually easier, but not always.** That is why the tester gets more
+  lookahead on small boards instead of a fixed "small = easy" rule: a small board can
+  still rate hard when its trap is really hidden.
+
+## Current results (selection)
 | Level | Blind steps | Tester |
 |---|---|---|
-| Smala stället (9×6, 22 pieces) | 37,556 | 15 (5 attempts) |
 | Skogen (open forest) | 1,250 | 1 (easy) |
-| Växeln (small, switch) | 204 | 206 (45 attempts) |
-| Lilla fällan (6×5, 10 pieces, 1 solution) | 185 | 163 (39 attempts, trap near the start) |
+| Lilla fällan (6×5) | 185 | 7 (easy) |
+| Smala stället (9×6, 22 pieces) | 37,556 | 15 (5 attempts) |
+| Växeln (small, switch) | 204 | 56 (6 attempts) |
+| Långa vägen | 230,247 | 140 (27 attempts) |
+| Knuten (7×5, switch + crossing, 1 solution) | 384 | 80 (8 attempts) |
+| Bommen (7×5, gate + crossing, 1 solution) | 306 | 155 (43 attempts) |
 
-Lilla fällan was designed by optimising for the tester's score and confirms the idea:
-a tiny map that blind search finds easy but a greedy player keeps getting wrong
-(loading first makes the train too heavy for the wooden bridges).
+Knuten and Bommen were designed with the tester (small map, few solutions, a trap near
+the start, hidden complexity) and are waiting to be played: add the result to the
+calibration table.
 
 ## Limitations
 - Beyond 50 attempts the tester gives up, so it cannot rank the hardest levels
-  (the Mästare group, Långa vägen, several expert levels) against each other.
+  (the Mästare group and several expert and freight levels) against each other.
 - It models searching with a gut feeling, not insight: a child who understands a
   switch or the weight rule may find a level easier than the score suggests.
 

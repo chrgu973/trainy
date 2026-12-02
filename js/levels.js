@@ -8,6 +8,7 @@
 //                          1  curve N-E  2  curve E-S  3  curve S-W  4  curve W-N
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
 //   L  load/unload station (configured in `cargo`)
+//   G  gate, K  lever (configured in `gates`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
 // inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge (missing = 0).
@@ -22,6 +23,9 @@
 //           merge: true = only used to join two tracks; drawn without the direction arrow.
 // cargo:    [{ at: [x, y], axis: 'EW' | 'NS', kind: 'load' | 'unload' }] straight fixed track the train can pass
 //           both ways; load adds one crate (nothing if all wagons are full), unload removes one (nothing if empty).
+// gates:    [{ at: [x, y], axis: 'EW' | 'NS', lever: [x, y], leverAxis: 'EW' | 'NS' }] the gate is closed (a train
+//           that reaches it crashes) until the train has passed its lever; then it stays open. Both are straight
+//           fixed track the train can pass both ways; a gate and its lever share a colour.
 const LEVELS = [
   // ---------- Basics ----------
   {
@@ -268,6 +272,39 @@ const LEVELS = [
     inv: { straight: 4, curve: 9, cross: 0 },
   },
   {
+    id: 'knuten',
+    name: 'Knuten',
+    tip: 'En växel, en korsning och två mynt. Var ska tåget korsa sitt eget spår?',
+    map: [
+      '.#.T..c',
+      '#....c.',
+      'A.Y.Y-B',
+      '##.....',
+      '.......',
+    ],
+    start: 'E', goal: 'W',
+    switches: [
+      { at: [2, 2], stem: 'E', a: 'W', b: 'N', merge: true },
+      { at: [4, 2], stem: 'W', a: 'N', b: 'E' },
+    ],
+    inv: { straight: 5, curve: 4, cross: 1 },
+  },
+  {
+    id: 'bommen',
+    name: 'Bommen',
+    tip: 'Bommen är stängd. Kör förbi spaken med samma färg, så öppnas den!',
+    map: [
+      '...#...',
+      'A..#..B',
+      '...G.c.',
+      '.KT#...',
+      '...#.c.',
+    ],
+    start: 'E', goal: 'W',
+    gates: [{ at: [3, 2], axis: 'EW', lever: [1, 3], leverAxis: 'NS' }],
+    inv: { straight: 5, curve: 8, cross: 1 },
+  },
+  {
     id: 'bergspasset',
     name: 'Bergspasset',
     tip: 'Två tunnlar genom berget. Vilken ska du ta först?',
@@ -370,6 +407,23 @@ const LEVELS = [
     inv: { straight: 13, curve: 5, woodBridge: 2 },
   },
   {
+    id: 'lilla-fallan',
+    name: 'Lilla fällan',
+    tip: 'Liten bana, men tänk efter: i vilken ordning ska tåget göra saker?',
+    map: [
+      'A..~..',
+      '...~c.',
+      '.L.~..',
+      '...~..',
+      'Bc.~T.',
+    ],
+    start: 'E', goal: 'E',
+    train: { wagons: 2, load: 0 },
+    deliver: 1,
+    cargo: [{ at: [1, 2], axis: 'NS', kind: 'load' }],
+    inv: { straight: 4, curve: 4, woodBridge: 2 },
+  },
+  {
     id: 'avlastning',
     name: 'Avlastning',
     tip: 'Tåget är fullastat och väger 5. För tungt för träbron! Kör förbi båda avlastningarna innan du kör över.',
@@ -419,23 +473,6 @@ const LEVELS = [
     deliver: 2,
     cargo: [{ at: [6, 1], axis: 'EW', kind: 'load' }, { at: [6, 3], axis: 'EW', kind: 'load' }],
     inv: { straight: 7, curve: 8, woodBridge: 1, steelBridge: 1 },
-  },
-  {
-    id: 'lilla-fallan',
-    name: 'Lilla fällan',
-    tip: 'Liten bana, men tänk efter: i vilken ordning ska tåget göra saker?',
-    map: [
-      'A..~..',
-      '...~c.',
-      '.L.~..',
-      '...~..',
-      'Bc.~T.',
-    ],
-    start: 'E', goal: 'E',
-    train: { wagons: 2, load: 0 },
-    deliver: 1,
-    cargo: [{ at: [1, 2], axis: 'NS', kind: 'load' }],
-    inv: { straight: 4, curve: 4, woodBridge: 2 },
   },
   {
     id: 'godsexpressen',

@@ -2,7 +2,8 @@
 // collected with exactly the pieces given in `inv`.
 // Rules mirrored from js/game.js: bridges only on water (and only bridges on water),
 // `deliver: n` = the train must reach the goal carrying at least n crates,
-// a bridge collapses under a train heavier than its max, load stations change the load.
+// a bridge collapses under a train heavier than its max, load stations change the load,
+// a gate (G) is closed until the train has passed its lever (K), then it stays open.
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
 const MAIN = require.main === module;
@@ -53,6 +54,15 @@ function solve(L, inv, nodeLimit = 3e7) {
   (L.switches || []).forEach((s, k) => {
     switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b] });
   });
+  // Gates and levers: cell index -> { k, ns }
+  const gates = new Map(), levers = new Map();
+  (L.gates || []).forEach((g, k) => {
+    for (const [at, axis, ch, map] of [[g.at, g.axis, 'G', gates], [g.lever, g.leverAxis, 'K', levers]]) {
+      if (!['NS', 'EW'].includes(axis) || L.map[at[1]][at[0]] !== ch) throw new Error(`${L.name}: bad gate config ${JSON.stringify(g)}`);
+      map.set(at[1] * W + at[0], { k, ns: axis === 'NS' });
+    }
+  });
+  let open = 0; // bit k set = gate k is open
   // Load stations: cell index -> { ns, delta }
   const cargo = new Map();
   for (const cg of (L.cargo || [])) {
@@ -65,6 +75,8 @@ function solve(L, inv, nodeLimit = 3e7) {
     if (cells[i].ch === 'O' && !portals.has(i)) throw new Error(`${L.name}: tunnel cell without pair at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'Y' && !switches.has(i)) throw new Error(`${L.name}: switch cell without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'L' && !cargo.has(i)) throw new Error(`${L.name}: load station without config at ${i % W},${Math.floor(i / W)}`);
+    if (cells[i].ch === 'G' && !gates.has(i)) throw new Error(`${L.name}: gate without config at ${i % W},${Math.floor(i / W)}`);
+    if (cells[i].ch === 'K' && !levers.has(i)) throw new Error(`${L.name}: lever without config at ${i % W},${Math.floor(i / W)}`);
   }
   for (const k of Object.keys(inv)) if (!PIECE_KEYS.includes(k)) throw new Error(`${L.name}: unknown piece type '${k}' in inv`);
   const train = { wagons: 2, load: 0, ...(L.train || {}) };
@@ -99,7 +111,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     }
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 > rem + 2) return;
-    const key = i * 4 + entry + ':' + swState + ':' + load;
+    const key = i * 4 + entry + ':' + swState + ':' + load + ':' + open;
     if (seen.has(key)) return;
     seen.add(key);
     const withCoin = (c.ch === 'c' && !got.has(i)) ? new Set([...got, i]) : got;
@@ -122,6 +134,21 @@ function solve(L, inv, nodeLimit = 3e7) {
         } else if (entry === s.a || entry === s.b) {
           rec(nx, ny, s.stem, got, used, seen);
         }
+        return;
+      }
+      if (c.ch === 'G') {
+        const g = gates.get(i);
+        if ((entry % 2 === 0) !== g.ns || !(open & (1 << g.k))) return; // wrong way or still closed
+        rec(nx, ny, (entry + 2) % 4, got, used, seen);
+        return;
+      }
+      if (c.ch === 'K') {
+        const g = levers.get(i);
+        if ((entry % 2 === 0) !== g.ns) return;
+        const before = open;
+        open |= 1 << g.k;
+        rec(nx, ny, (entry + 2) % 4, got, used, seen);
+        open = before;
         return;
       }
       if (c.ch === 'L') {
@@ -194,6 +221,17 @@ LEVELS.forEach((L, k) => {
     extra += ` | without tunnels/switches: ${r2.anyMin === null ? 'unsolvable' : r2.maxCoins + ' coins'}`;
     const r3 = solve(L, { ...L.inv, cross: 0, straight: L.inv.straight + 2, curve: L.inv.curve + 2 }, 5e6);
     extra += ` | without crossing: ${r3.anyMin === null ? 'unsolvable' : r3.maxCoins + ' coins'}`;
+  }
+  if (L.gates) {
+    // Diagnostics: do the gates matter? Gates and levers become plain track (always open).
+    const free = { ...L, gates: undefined, map: L.map.map((row, y) => [...row].map((ch, x) => {
+      if (ch !== 'G' && ch !== 'K') return ch;
+      const g = L.gates.find((q) => (q.at[0] === x && q.at[1] === y) || (q.lever[0] === x && q.lever[1] === y));
+      const axis = g.at[0] === x && g.at[1] === y ? g.axis : g.leverAxis;
+      return axis === 'NS' ? '|' : '-';
+    }).join('')) };
+    const r5 = solve(free, L.inv, 5e6);
+    extra += ` | gates always open: ${r5.anyMin === null ? 'unsolvable' : r5.maxCoins + ' coins, ' + r5.best.used + ' pieces'}`;
   }
   if (L.cargo) {
     // Diagnostics: is loading/unloading actually needed? Load stations become plain track.

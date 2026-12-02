@@ -40,7 +40,7 @@ function exitFor(p, entry) {
 }
 
 // ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices add up to 72 = every coin in the game (36 levels x 2), so a player who takes all coins can own everything.
+// Prices add up to 76 = every coin in the game (38 levels x 2), so a player who takes all coins can own everything.
 // When levels are added, add items so the totals match again.
 // Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
 // smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
@@ -59,6 +59,7 @@ const SHOP = [
     { id: 'loco-purple', name: 'Lila lok', price: 4, c: ['#e0b8f5', '#8e44ad', '#3d1450', '#4a235a'] },
     { id: 'loco-gold', name: 'Guldlok', price: 8, c: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'] },
     { id: 'loco-black', name: 'Svart lok', price: 4, c: ['#8395a7', '#2c3e50', '#0b0f14', '#1b1b1b'] },
+    { id: 'loco-silver', name: 'Silverlok', price: 4, c: ['#ffffff', '#bdc3c7', '#5d6d7e', '#7f8c8d'] },
   ] },
   { cat: 'wagon', title: 'Vagnar', items: [
     { id: 'wagon-classic', name: 'Orange och blå', price: 0, c: ['orange', 'blue'] },
@@ -232,6 +233,9 @@ let errorFlash = null;     // { idx, t } cell flashing red
 let portals = new Map();   // cell index -> { side, to: [x, y], outDir, color }
 let switches = new Map();  // cell index -> { k, stem, a, b }
 let cargoAt = new Map();   // cell index -> { ns, delta }  load (+1) / unload (-1) stations
+let gateAt = new Map();    // cell index -> { k, ns, color }  gates, closed until their lever is passed
+let leverAt = new Map();   // cell index -> { k, ns, color }
+const GATE_COLORS = ['#2980b9', '#d35400', '#16a085', '#8e44ad'];
 let train = { wagons: 2, load: 0 };
 let deliver = 0;           // crates the train must bring to the goal
 let showWeight = false;    // weight, bridge signs and weight badge only where weight matters
@@ -260,6 +264,8 @@ function loadLevel(i) {
       else if (ch === 'O') c.portal = true;
       else if (ch === 'Y') c.sw = true;
       else if (ch === 'L') c.cargo = true;
+      else if (ch === 'G') c.gate = true;
+      else if (ch === 'K') c.lever = true;
       else if (FIXED[ch]) c.fixed = { ...FIXED[ch] };
       cells.push(c);
     }
@@ -276,6 +282,12 @@ function loadLevel(i) {
   cargoAt = new Map();
   (L.cargo || []).forEach((cg) => {
     cargoAt.set(cg.at[1] * cols + cg.at[0], { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
+  });
+  gateAt = new Map(); leverAt = new Map();
+  (L.gates || []).forEach((g, k) => {
+    const color = GATE_COLORS[k % GATE_COLORS.length];
+    gateAt.set(g.at[1] * cols + g.at[0], { k, ns: g.axis === 'NS', color });
+    leverAt.set(g.lever[1] * cols + g.lever[0], { k, ns: g.leverAxis === 'NS', color });
   });
   train = { wagons: 2, load: 0, ...(L.train || {}) };
   deliver = L.deliver || 0;
@@ -342,7 +354,7 @@ const invCount = (type) => L.inv[type] || 0;
 const leftCount = (type) => invCount(type) - usedCount(type);
 
 function canBuildOn(c) {
-  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && (c.terrain === 'grass' || c.terrain === 'water');
+  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && (c.terrain === 'grass' || c.terrain === 'water');
 }
 // Bridges only on water, and only bridges on water
 const fitsTerrain = (type, c) => isBridge(type) === (c.terrain === 'water');
@@ -694,6 +706,7 @@ function simulate() {
   const seen = new Map();
   const swState = (L.switches || []).map(() => 0);
   let load = train.load;
+  let open = 0; // bit k set = gate k is open
   const weight = () => 1 + train.wagons + load;
   for (let guard = 0; guard < 2000; guard++) {
     const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
@@ -710,7 +723,7 @@ function simulate() {
     }
     if (c.station === 'start') return fail('nopiece');
     const idx = ny * cols + nx;
-    const key = idx * 4 + entry + ':' + swState.join('') + ':' + load;
+    const key = idx * 4 + entry + ':' + swState.join('') + ':' + load + ':' + open;
     if (seen.has(key)) {
       // Endless loop: let the train go round once more so the child sees it, then stop.
       const loop = segs.slice(seen.get(key));
@@ -736,6 +749,23 @@ function simulate() {
       else return fail('mismatch');
       segs.push({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', toggle: entry === sw.stem ? sw.k : -1 });
       x = nx; y = ny; dir = ex;
+      continue;
+    }
+    if (c.gate) {
+      const g = gateAt.get(idx);
+      if ((entry % 2 === 0) !== g.ns) return fail('mismatch');
+      if (!(open & (1 << g.k))) return fail('gate');
+      segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal' });
+      x = nx; y = ny; dir = opp(entry);
+      continue;
+    }
+    if (c.lever) {
+      const g = leverAt.get(idx);
+      if ((entry % 2 === 0) !== g.ns) return fail('mismatch');
+      const first = !(open & (1 << g.k));
+      open |= 1 << g.k;
+      segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', lever: first ? g.k : -1 });
+      x = nx; y = ny; dir = opp(entry);
       continue;
     }
     if (c.cargo) {
@@ -805,6 +835,14 @@ function poseAt(d) {
   return { x: p.x, y: p.y, hidden: !!p.hidden, ang: Math.atan2(b.y - a.y, b.x - a.x) };
 }
 
+// How far gate k has opened (0 = closed, 1 = open) at this moment of the run
+function gateOpening(k) {
+  if (!run || !run.gateEvents) return 0;
+  const ev = run.gateEvents.find((e) => e.k === k);
+  if (!ev || run.dist < ev.d) return 0;
+  return Math.min(1, (run.dist - ev.d) / (TRAIN_SPEED * 0.4) + (run.ended ? 1 : 0));
+}
+
 // Current position of switch k (0 = branch a, 1 = branch b), as seen by the player.
 function switchState(k) {
   if (!run || !run.toggles) return 0;
@@ -824,9 +862,11 @@ function startRun() {
   for (const s of sim.segs) cum.push(cum[cum.length - 1] + segLength(s));
   const toggles = [];
   sim.segs.forEach((s, i) => { if (s.toggle >= 0) toggles.push({ k: s.toggle, d: cum[i] + segLength(s) / 2 }); });
+  const gateEvents = [];
+  sim.segs.forEach((s, i) => { if (s.lever >= 0) gateEvents.push({ k: s.lever, d: cum[i] + segLength(s) / 2 }); });
   const loadEvents = [];
   sim.segs.forEach((s, i) => { if (s.cargo) loadEvents.push({ ...s.cargo, d: cum[i] + segLength(s) / 2, x: s.x, y: s.y }); });
-  run = { ...sim, cum, toggles, loadEvents, nextLoad: 0, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
+  run = { ...sim, cum, toggles, gateEvents, loadEvents, nextLoad: 0, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
   mode = 'run';
   Sound.whistle();
   updateUI();
@@ -868,6 +908,7 @@ function finishRun() {
       mismatch: 'Spåren passar inte ihop. Prova att vrida en bit.',
       wrongside: 'Tåget måste komma in på stationen från andra hållet. Titta efter pilen!',
       tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
+      gate: 'Bommen var stängd! Kör förbi spaken med samma färg först.',
       bridge: r.bridge && `Bron rasade! Tåget vägde ${r.bridge.weight}, men bron klarar bara ${r.bridge.max}.`,
       delivery: `Tåget kom fram med ${r.load} av ${deliver} ${deliver === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
     };
@@ -1227,7 +1268,7 @@ function buildBackground() {
       g.strokeStyle = r() < 0.5 ? th.blades[0] : th.blades[1];
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
-    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo;
+    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever;
     if (free && th.leaves) drawLeaves(g, c, px, py, s);
     else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
     if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
@@ -1479,6 +1520,62 @@ function drawCargo(c, px, py) {
   ctx.font = `bold ${Math.round(r * 1.1)}px "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(cg.delta > 0 ? '+1' : '−1', x, y + r * 0.06);
+}
+
+// ----- Gates and levers -----
+// Gate: a red-and-white barrier across the track between two posts in the pair's colour.
+// It swings open (to lie along the track) when the train has passed the lever.
+function drawGate(c, px, py) {
+  const g = gateAt.get(c.y * cols + c.x);
+  const s = CS, dir = g.ns ? N : E;
+  blitTrack([[dir, opp(dir)]], 'fixed', px, py);
+  const t = gateOpening(g.k);
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  if (g.ns) ctx.rotate(Math.PI / 2);
+  // track runs along local x; posts sit on both sides (local y = -0.4 and +0.4)
+  const post = (y) => {
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(s * 0.03, y + s * 0.04, s * 0.075, 0, 7); ctx.fill();
+    ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(0, y, s * 0.075, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, s * 0.02); ctx.stroke();
+  };
+  // the barrier pivots at the top post: across the track when closed, along it when open
+  const ang = Math.PI / 2 * (1 - t);
+  const len = s * 0.8;
+  ctx.save();
+  ctx.translate(0, -s * 0.4);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(s * 0.02, -s * 0.035 + s * 0.04, len, s * 0.07);
+  for (let k = 0; k < 6; k++) {
+    ctx.fillStyle = k % 2 ? '#ffffff' : '#e74c3c';
+    ctx.fillRect(k * len / 6, -s * 0.035, len / 6 + 0.5, s * 0.07);
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.strokeRect(0, -s * 0.035, len, s * 0.07);
+  ctx.restore();
+  post(-s * 0.4); post(s * 0.4);
+  ctx.restore();
+}
+
+// Lever: a box beside the track in the pair's colour; the handle flips when the train passes.
+function drawLever(c, px, py) {
+  const g = leverAt.get(c.y * cols + c.x);
+  const s = CS, dir = g.ns ? N : E;
+  blitTrack([[dir, opp(dir)]], 'fixed', px, py);
+  const pulled = gateOpening(g.k) > 0;
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  if (g.ns) ctx.rotate(Math.PI / 2);
+  const bx = 0, by = -s * 0.38, bw = s * 0.3, bh = s * 0.16;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(bx - bw / 2 + s * 0.03, by - bh / 2 + s * 0.04, bw, bh);
+  ctx.fillStyle = g.color; ctx.fillRect(bx - bw / 2, by - bh / 2, bw, bh);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, s * 0.02); ctx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+  // handle with a knob, tilted one way before and the other way after the train has passed
+  const tilt = pulled ? 0.7 : -0.7;
+  ctx.strokeStyle = '#333'; ctx.lineWidth = Math.max(2, s * 0.035); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.sin(tilt) * s * 0.17, by - Math.cos(tilt) * s * 0.17 * 0.6); ctx.stroke();
+  ctx.fillStyle = pulled ? '#2ecc71' : '#e74c3c';
+  ctx.beginPath(); ctx.arc(bx + Math.sin(tilt) * s * 0.17, by - Math.cos(tilt) * s * 0.17 * 0.6, s * 0.05, 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 // ----- Collapsed bridge: a few planks floating where it stood -----
@@ -1755,6 +1852,8 @@ function draw() {
     if (p && collapsed) drawDebris(px, py);
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
     if (c.cargo) drawCargo(c, px, py);
+    if (c.gate) drawGate(c, px, py);
+    if (c.lever) drawLever(c, px, py);
     if (c.station) drawStation(c, px, py);
     if (c.sw) drawSwitch(c, px, py);
     if (c.portal) drawPortalBase(c, px, py);
