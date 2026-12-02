@@ -663,6 +663,24 @@ const LEVELS = [
     cargo: [{ at: [9, 1], axis: 'NS', kind: 'load' }, { at: [9, 4], axis: 'NS', kind: 'load' }],
     inv: { straight: 12, curve: 10, woodBridge: 2, steelBridge: 2 },
   },
+  {
+    id: 'labyrinten',
+    name: 'Labyrinten',
+    tip: 'Den svåraste banan hittills. Ta god tid på dig!',
+    map: [
+      'A..O#....O',
+      '.#.....c..',
+      '.c....O...',
+      '.TT....#..',
+      '..O.....T.',
+      '#...#.O.B.',
+      '#T.##.....',
+      'O.#....TT#',
+    ],
+    start: 'E', goal: 'W',
+    tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']], [[9, 0, 'S'], [0, 7, 'E']]],
+    inv: { straight: 14, curve: 14, cross: 1 },
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = LEVELS;
