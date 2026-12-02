@@ -34,6 +34,12 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
 - **Test**: the maker solves their own map with unlimited pieces (bridges only if there is
   water) and must take every coin. The pieces the train drove over become the level's `inv`
   (same rule as the built-in levels). Any map change clears `inv` until it is tested again.
+- **Save** (user's wish, 2026-12-02): the editor works on a copy; only "💾 Spara" puts it
+  into "Mina banor", and Spara is locked until a test run took every coin (3 ⭐), so every
+  saved level is solvable. A checklist in the panel shows 1 Rita → 2 Testa (3 ⭐) → 3 Spara;
+  tapping the locked Spara explains why. Leaving with unsaved changes asks first (and the
+  browser warns on closing the tab). Renaming needs no new test. On own levels 3 ⭐ always
+  means every coin (also with more than two coins).
 - **Play / share**: tested levels can be played (best stars kept on the level) and shared as
   `?bana=<code>` (level JSON in URL-safe base64, checked carefully when opened). A level
   opened from a link is added to "Mina banor" once, marked 🎁.

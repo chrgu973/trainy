@@ -648,6 +648,8 @@ window.addEventListener('resize', resize);
 $('btnRun').addEventListener('click', () => { Sound.init(); toggleRun(); });
 $('btnClear').addEventListener('click', () => { if (mode === 'build') { placed.clear(); Sound.remove(); updateUI(); } });
 $('btnLevels').addEventListener('click', () => {
+  // From the editor or a test run: js/editor.js asks first if there are unsaved changes
+  if (custom && (custom.kind === 'edit' || custom.kind === 'test')) { leaveEditor(); return; }
   const mine = custom && !$('gameScreen').classList.contains('hidden'); // from an own level, back to "Mina banor"
   stopRun(); hideOverlay(); showScreen(mine ? 'mine' : 'levels');
 });

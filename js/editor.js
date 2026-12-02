@@ -4,9 +4,12 @@
 // looks and plays exactly like a built-in one.
 //
 // How a level gets its pieces: the maker solves their own map once with unlimited pieces
-// and must take every coin. The pieces the train drove over become the level's `inv`
-// (the same rule as the built-in levels: inventory = exactly the pieces of a solution).
+// and must take every coin (3 stars). The pieces the train drove over become the level's
+// `inv` (the same rule as the built-in levels: inventory = exactly the pieces of a solution).
 // Any change to the map after that clears `inv`, so the level has to be tested again.
+//
+// Saving: the editor works on a copy. Only "Spara" puts it into "Mina banor", and Spara is
+// locked until the copy has been tested with all coins, so every saved level is solvable.
 //
 // Own levels live in their own localStorage key and never give shop coins or stars in
 // the main save (otherwise a level full of coins would buy the whole shop).
@@ -32,7 +35,8 @@ const ED_TOOLS = [
 const TERRAIN_CH = { grass: '.', rock: '#', tree: 'T', water: '~' };
 
 let myLevels = loadMyLevels();
-let draft = null;          // the level being edited (an entry of myLevels, changed in place)
+let draft = null;          // working copy of the level being edited (not in myLevels until saved)
+let unsaved = false;       // the working copy has changes that are not saved
 let edTool = 'rock';
 let testPlaced = null;     // pieces the maker laid while testing, kept when going back to edit
 let edDrag = null;         // { id, idx } while painting by dragging
@@ -89,10 +93,54 @@ function newDraft() {
   const lv = { id: 'egen-' + Date.now().toString(36), name: newLevelName(), map, start: 'E', goal: 'W', tunnels: [], inv: null, best: 0 };
   setCh(lv, 0, 2, 'A');
   setCh(lv, cols - 1, 2, 'B');
-  myLevels.unshift(lv);
-  saveMyLevels();
   return lv;
 }
+
+const copyLevel = (lv) => JSON.parse(JSON.stringify(lv));
+// The puzzle itself (what a player solves): a change here makes old stars meaningless
+const puzzleKey = (lv) => JSON.stringify([lv.map, lv.start, lv.goal, lv.tunnels, lv.inv]);
+
+// Put the tested working copy into "Mina banor" (replacing the old version)
+function saveDraft() {
+  if (!draft.inv) return;
+  const k = myLevels.findIndex((m) => m.id === draft.id);
+  const old = k >= 0 ? myLevels[k] : null;
+  const same = old && puzzleKey(old) === puzzleKey(draft);
+  const lv = { ...copyLevel(draft), best: same ? old.best || 0 : 0 };
+  if (same && old.friend) lv.friend = true; else delete lv.friend; // a changed friend's level is your own
+  if (k >= 0) myLevels[k] = lv; else myLevels.unshift(lv);
+  saveMyLevels();
+  unsaved = false;
+  Sound.coin();
+  stopRun();
+  showScreen('mine');
+  showOverlay({
+    icon: '💾', title: 'Sparad!',
+    text: `"${lv.name}" finns nu i Mina banor. Där kan du spela den och dela den med en kompis.`,
+    buttons: [{ label: 'OK', onClick: () => {} }],
+  });
+}
+
+// Leave the editor (or a test run) for "Mina banor", asking first if there are unsaved changes
+function leaveEditor() {
+  const go = () => { unsaved = false; hideOverlay(); stopRun(); showScreen('mine'); };
+  if (!unsaved) return go();
+  showOverlay({
+    icon: '💾', title: 'Inte sparad',
+    text: draft.inv ? 'Du har inte sparat banan. Om du går nu försvinner ändringarna.'
+      : 'Banan är inte sparad. Testa den och ta alla mynt (3 ⭐), så kan du spara den. Om du går nu försvinner ändringarna.',
+    buttons: [
+      { label: 'Släng ändringarna', alt: true, onClick: go },
+      { label: draft.inv ? 'Spara' : 'Stanna kvar', onClick: () => { if (draft.inv) saveDraft(); } },
+    ],
+  });
+}
+window.addEventListener('beforeunload', (ev) => {
+  if (unsaved && custom && (custom.kind === 'edit' || custom.kind === 'test')) { ev.preventDefault(); ev.returnValue = ''; }
+});
+
+// Stars on own levels: 3 = every coin (also when a level has more than two coins)
+const customStars = (got, total) => (got >= total ? 3 : got > 0 ? 2 : 1);
 
 // Remove whatever stands on a cell (and its half of a tunnel), leaving grass
 function clearCell(lv, x, y) {
@@ -164,8 +212,7 @@ function paint(c, drag) {
 // Something on the map changed: the level must be tested again
 function edChanged() {
   draft.inv = null;
-  delete draft.friend; // a friend's level that you change becomes your own
-  saveMyLevels();
+  unsaved = true;
   edRefresh();
 }
 
@@ -292,14 +339,26 @@ function edUpdate() {
   edHintText = null;
   $('edW').textContent = draft.map[0].length;
   $('edH').textContent = draft.map.length;
-  $('edStatus').textContent = draft.inv ? '✅ Testad och klar att spela' : '✏️ Inte testad än';
-  $('edStatus').classList.toggle('ok', !!draft.inv);
+  // Checklist: 1 draw, 2 test with all coins, 3 save. The current step is highlighted.
+  const tested = !!draft.inv, saved = tested && !unsaved;
+  const state = tested ? { draw: 'done', test: 'done', save: saved ? 'done' : 'current' }
+    : { draw: 'current', test: 'todo', save: 'todo' };
+  for (const li of document.querySelectorAll('#edSteps li')) li.className = state[li.dataset.step];
+  $('btnSave').classList.toggle('locked', !tested);
+  $('btnSave').textContent = saved ? '✔ Sparad' : '💾 Spara';
   $('levelTitle').textContent = '✏️ ' + draft.name;
 }
 
+// Open a level in the editor (a copy: nothing changes in "Mina banor" until it is saved)
 function enterEdit(lv) {
-  if (lv !== draft) testPlaced = null;
-  draft = lv;
+  draft = copyLevel(lv);
+  delete draft.best;
+  unsaved = !myLevels.some((m) => m.id === lv.id); // a new level is unsaved from the start
+  testPlaced = null;
+  showEditor();
+}
+
+function showEditor() {
   custom = { kind: 'edit' };
   mode = 'edit';
   run = null; particles = []; hover = null;
@@ -307,7 +366,7 @@ function enterEdit(lv) {
   showScreen('game');
   resize();
   $('edName').value = draft.name;
-  $('tip').textContent = '💡 Rita din bana! Välj något till höger och tryck på kartan. Sätt ut start, mål och mynt, och tryck sedan på Testa banan.';
+  $('tip').textContent = '💡 Rita din bana! Välj något och tryck på kartan. Sätt ut start, mål och mynt. Tryck sedan på Testa banan: när du tar dig till målet med alla mynt (3 ⭐) kan du spara den.';
   $('tip').classList.remove('hidden');
   buildToolButtons();
   edUpdate();
@@ -335,7 +394,7 @@ function startTest() {
   const unlimited = { straight: 99, curve: 99, cross: 99, woodBridge: water ? 99 : 0 };
   custom = { kind: 'test' };
   openLevel(playDef(draft, unlimited), '🔧 Testar: ' + draft.name,
-    'Lös din egen bana! Du har hur många bitar du vill. Ta alla mynt och kör till målet. Bitarna du använder blir de bitar andra får.');
+    'Testa din bana! Kör till målet och ta alla mynt (3 ⭐), så kan du spara den. Du har hur många bitar du vill. Bitarna du använder blir de bitar andra får.');
   if (testPlaced) {
     for (const [idx, p] of testPlaced) {
       const c = cells[idx];
@@ -348,7 +407,18 @@ function startTest() {
 function backToEdit() {
   if (mode === 'run' || mode === 'result') { hideOverlay(); stopRun(); }
   testPlaced = new Map(placed);
-  enterEdit(draft);
+  showEditor();
+}
+
+// Spara while it is locked explains what is missing instead of doing nothing
+function trySave() {
+  if (draft.inv) { if (unsaved) saveDraft(); return; }
+  Sound.error();
+  showOverlay({
+    icon: '⭐', title: 'Testa banan först',
+    text: 'Tryck på Testa banan och kör till målet med alla mynt (3 ⭐). Då vet vi att banan går att klara, och då kan du spara den.',
+    buttons: [{ label: 'OK', alt: true, onClick: () => {} }, { label: '▶ Testa banan', onClick: () => startTest() }],
+  });
 }
 
 // Pieces the train drove over (pieces lying beside the route do not count)
@@ -374,33 +444,32 @@ function piecesText(inv) {
 function customWin(r) {
   const total = cells.filter((c) => c.coin).length;
   const got = r.coinsTaken.size;
+  const stars = customStars(got, total);
   if (custom.kind === 'test') {
     if (got < total) {
       showOverlay({
-        icon: '🪙', title: 'Nästan!',
-        text: `Tåget kom fram, men tog ${got} av ${total} mynt. Banan blir klar när du tar alla mynt.`,
+        icon: '🎯', title: 'Nästan!', stars,
+        text: `Tåget kom fram, men tog ${got} av ${total} mynt. Ta alla mynt (3 ⭐) för att kunna spara banan.`,
         buttons: [{ label: 'Bygg vidare', onClick: () => stopRun() }],
       });
       return;
     }
-    Sound.coin();
     draft.inv = piecesOnRoute(r);
-    saveMyLevels();
+    unsaved = true;
     testPlaced = new Map(placed);
     const n = Object.values(draft.inv).reduce((a, b) => a + b, 0);
     showOverlay({
-      icon: '🎉', title: 'Banan fungerar!',
-      text: `Du använde ${n} bitar: ${piecesText(draft.inv)}. Det är de bitarna den som spelar får.`,
-      extra: 'Nu kan du spela den eller dela den med en kompis.',
+      icon: '🎉', title: 'Banan går att klara!', stars,
+      text: `Alla mynt! Du använde ${n} bitar: ${piecesText(draft.inv)}. Det är de bitarna den som spelar får.`,
+      extra: 'Nu kan du spara banan.',
       buttons: [
         { label: 'Ändra mer', alt: true, onClick: () => backToEdit() },
-        { label: 'Spela den ▶', onClick: () => playMine(draft) },
+        { label: '💾 Spara', onClick: () => saveDraft() },
       ],
     });
     return;
   }
   const lv = myLevels.find((m) => m.id === custom.id);
-  const stars = Math.min(3, 1 + got);
   if (lv) { lv.best = Math.max(lv.best || 0, stars); saveMyLevels(); }
   showOverlay({
     icon: '🎉', title: 'Bra jobbat!', stars,
@@ -488,7 +557,6 @@ function deleteLevel(lv) {
       { label: 'Nej', alt: true, onClick: () => {} },
       { label: 'Ja, ta bort', onClick: () => {
         myLevels = myLevels.filter((m) => m !== lv);
-        if (draft === lv) { draft = null; testPlaced = null; }
         saveMyLevels(); Sound.remove(); buildMyLevels();
       } },
     ],
@@ -604,12 +672,14 @@ $('btnMine').addEventListener('click', () => { Sound.init(); showScreen('mine');
 $('btnMineBack').addEventListener('click', () => showScreen('levels'));
 $('btnNewLevel').addEventListener('click', () => { Sound.init(); enterEdit(newDraft()); });
 $('btnTest').addEventListener('click', () => { Sound.init(); startTest(); });
-$('btnEdDone').addEventListener('click', () => showScreen('mine'));
+$('btnSave').addEventListener('click', () => { Sound.init(); trySave(); });
+$('btnEdExit').addEventListener('click', () => leaveEditor());
 $('btnBackToEdit').addEventListener('click', () => backToEdit());
 $('edName').addEventListener('input', () => {
+  // A new name needs no new test: the puzzle is the same
   draft.name = $('edName').value.trim().slice(0, 24) || 'Namnlös bana';
-  saveMyLevels();
-  $('levelTitle').textContent = '✏️ ' + draft.name;
+  unsaved = true;
+  edUpdate();
 });
 for (const b of document.querySelectorAll('[data-size]')) {
   b.addEventListener('click', () => {

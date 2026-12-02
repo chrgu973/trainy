@@ -145,9 +145,21 @@ main {
 .tool-btn canvas { width: 40px; height: 40px; border-radius: 6px; }
 .tool-btn.selected { border-color: #2980b9; background: #eaf4fb; }
 #edHint { min-height: 3.2em; margin: 10px 0 0; font-size: 14px; color: #555; line-height: 1.4; }
-#editPanel .actions button.small { width: 100%; }
-#edStatus { margin-top: 10px; text-align: center; font-size: 15px; color: #b9770e; font-weight: bold; }
-#edStatus.ok { color: #1e8449; }
+/* Checklist: draw, test with all coins, save */
+#edSteps { list-style: none; counter-reset: step; padding: 0; margin: 12px 0 0; }
+#edSteps li { counter-increment: step; display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; color: #999; }
+#edSteps li::before {
+  content: counter(step); flex: 0 0 22px; height: 22px; border-radius: 50%;
+  background: #d5d8dc; color: #fff; font-weight: bold; font-size: 13px; text-align: center; line-height: 22px;
+}
+#edSteps li.current { color: #2b2b2b; font-weight: bold; }
+#edSteps li.current::before { background: #2980b9; }
+#edSteps li.done { color: #1e8449; }
+#edSteps li.done::before { content: '✔'; background: #27ae60; }
+#editPanel .actions button.big { margin: 10px 0 0; }
+button.save { background: #2980b9; box-shadow: 0 4px 0 #1f618d; }
+button.save.locked { background: #b8c2c9; box-shadow: 0 4px 0 #95a0a8; }
+#btnEdExit { display: block; margin: 10px auto 0; }
 
 /* My levels */
 button.mine { background: #8e44ad; color: #fff; box-shadow: 0 3px 0 #6c3483; }
@@ -292,7 +304,6 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
   .tool-btn canvas { width: 34px; height: 34px; }
   #edHint { min-height: 0; margin-top: 6px; }
   .ed-size { margin: 8px 0; }
-  #editPanel .actions button.small { width: auto; }
   #mineScreen { margin: 12px auto; }
   #myLevelList { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
   #tip { order: 2; margin-top: 0; max-width: 100%; font-size: 15px; }
