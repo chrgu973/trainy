@@ -30,6 +30,9 @@ function exitFor(p, entry) {
   return -1;
 }
 
+// Optional random order of the pieces tried (used by tools/difficulty.js to measure "blind
+// steps": how long a search without insight takes to find a solution with all coins).
+let RNG = null;
 function solve(L, inv, nodeLimit = 3e7) {
   const H = L.map.length, W = L.map[0].length;
   const cells = []; let start, goal; let coinCount = 0;
@@ -86,13 +89,13 @@ function solve(L, inv, nodeLimit = 3e7) {
   let load = train.load;
   const weight = () => 1 + train.wagons + load;
   const sd = DIRS[L.start], gs = DIRS[L.goal];
-  const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0 };
+  const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null };
   const placed = new Map();
   const left = { ...inv };
   let swState = 0;
 
   function rec(x, y, dir, got, used, seen) {
-    if (++res.nodes > nodeLimit) return;
+    if (res.stop || ++res.nodes > nodeLimit) return;
     const nx = x + DX[dir], ny = y + DY[dir], entry = (dir + 2) % 4;
     if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
     const i = ny * W + nx, c = cells[i];
@@ -100,6 +103,7 @@ function solve(L, inv, nodeLimit = 3e7) {
       if (entry !== gs) return;
       if (load < deliver) return; // must arrive with enough crates
       const n = got.size;
+      if (n === coinCount) { res.solutions++; if (res.firstFull === null) res.firstFull = res.nodes; if (RNG) res.stop = true; }
       if (res.anyMin === null || used < res.anyMin) res.anyMin = used;
       if (n > res.maxCoins || (n === res.maxCoins && used < res.best.used)) {
         const counts = {};
@@ -179,6 +183,7 @@ function solve(L, inv, nodeLimit = 3e7) {
         }
         opts.push(['cross', 0, (entry + 2) % 4]);
       }
+      if (RNG) for (let k = opts.length - 1; k > 0; k--) { const j = Math.floor(RNG() * (k + 1)); [opts[k], opts[j]] = [opts[j], opts[k]]; }
       for (const [type, o, ex] of opts) {
         if (!left[type]) continue;
         left[type]--; placed.set(i, { type, o });
@@ -193,7 +198,7 @@ function solve(L, inv, nodeLimit = 3e7) {
   return res;
 }
 
-module.exports = { solve };
+module.exports = { solve, setRng: (r) => { RNG = r; } };
 if (!MAIN) return;
 
 if (JSON_OUT) {

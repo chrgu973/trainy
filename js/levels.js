@@ -698,6 +698,23 @@ const LEVELS = [
     tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']]],
     inv: { straight: 9, curve: 15, cross: 3 },
   },
+  {
+    id: 'odemarken',
+    name: 'Ödemarken',
+    tip: 'Ta god tid på dig!',
+    map: [
+      'A..O#...#',
+      'T#.....c.',
+      '.c....O..',
+      '.#T....#.',
+      '..O....#T',
+      '....#.O.B',
+      '#T..#....',
+    ],
+    start: 'E', goal: 'W',
+    tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']]],
+    inv: { straight: 18, curve: 12, cross: 1 },
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = LEVELS;

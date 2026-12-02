@@ -181,6 +181,19 @@ Compared with all 40 ratings (Slalom 1.5, Labyrinten 3.5, Nystanet 3.25):
   stay hard after the obvious deductions.
 - Most ratings are 1s from one player, so around 0.7 may be close to what this data can
   separate.
+
+### Ödemarken (2026-12-02): third attempt, no obvious skeleton
+Designed for the best measure with an extra rule: with the person-like deductions the
+level must keep at least a third of its blind steps. Result: 9×7 with tunnels, 31 pieces,
+one solution, score 11.2 (blind 317,787, 2 decoys), keeps 36 % after deductions.
+**Not played yet.** Three optimiser rounds all stopped at a score of about 11.5, which the
+player rates 3–4: the measure has never seen a 5, so a real 5 probably needs something it
+does not capture yet (best guess: mistake cost, see the Slalom note above).
+
+### Tool
+The calibrated measure is in `tools/difficulty.js` (median of 15 random-order solver runs
+for blind steps, pieces and plausible decoys from the solution). Use it, not the tester's
+score, to order levels and to judge new ones.
   A round of ratings from a child would show whether the tester's idea holds for them.
 
 ## Current results (selection)

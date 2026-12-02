@@ -1,43 +1,63 @@
-# Next features
+# Status and next steps
 
-Agreed scope for the next version. Build in this order: 1 → 2.
-Hints (buy with coins) are NOT decided – do not build.
-Star gates (a minimum number of stars to unlock a level) were dropped – do not build.
-Levels unlock one at a time and are ordered so they get harder within each group;
-the first level of a new group may be much easier than the last level of the previous one.
+Last updated 2026-12-02. Read this first in a new session.
+Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
-## 1. Bridges, train weight, loading/unloading
+## Done
+- **Mobile**: phone layout, touch controls (tap = place/rotate, hold = remove, tap the
+  selected piece button = rotate before placing).
+- **Links**: `?alla` opens every level (not saved); `?level=39` or `?level=labyrinten`
+  opens one level directly, even if locked (ids never shift when levels are reordered).
+- **Bridges, train weight, loading/unloading** (former build 1): wooden (max 3) and steel
+  (max 6) bridges, water takes only bridges; train weight = 1 + wagons + load; bridge
+  collapse; load/unload stations; `deliver: n` goal. Weight is only shown where it matters.
+- **Coins and cosmetic shop** (former build 2): best coins per level, balance = earned −
+  spent; loco/wagon/smoke colours and autumn/winter themes. Prices are no longer tied to the
+  number of coins; the shop will be remade later.
+- **Gates and levers**: a gate (`G`) is closed until the train has passed its lever (`K`).
+- **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
+  (old position-based saves are migrated). Group boundaries are found by id (`GROUP_START`
+  in `js/game.js`).
+- **41 levels in four groups**, ordered by difficulty within each group:
+  Basics 1–12, Expert 13–20, Godståg 21–33, Mästare 34–41.
+- **Difficulty tools**: `tools/verify-levels.js` (solvability, the authority),
+  `tools/difficulty.js` (calibrated measure), `tools/human-tester.js` (person-like player,
+  hidden-complexity and decoy counts). Calibration against one player's ratings of all
+  levels is in `docs/human-tester.md`.
 
-**Bridges**
-- New piece type `bridge` (straight, 1 cell). Water accepts only bridges; ordinary straight track is no longer allowed on water.
-- Two kinds, each with its own count in `inv`: `woodBridge` (max weight 3) and `steelBridge` (max weight 6).
-- Each bridge shows its max weight on a small sign.
-- Migrate existing water levels (4, 8, 12, 18) to bridges. They must still pass the verifier.
+## In progress: a level that is really difficulty 5
+No level has been rated 5 yet. The player's hardest so far: Superexpressen and
+Tunnelmästaren (4). Attempts designed with the calibrated measure
+(`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
 
-**Train weight**
-- Each level defines the train: `train: { wagons: 2, load: 0 }`.
-- Weight = 1 (loco) + number of wagons + load. Load can never exceed the number of wagons.
-- Weight is always visible on the train (badge or crates on the wagons).
-- If the train enters a bridge heavier than its max, the bridge collapses: new crash reason with a clear Swedish message and a splash animation.
+| Level | Score | Player | Notes |
+|---|---|---|---|
+| 39 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 40 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 41 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
 
-**Loading / unloading**
-- New fixed cells: load station (`load +1`) and unload station (`load -1`), passed straight through. Configured in the level like switches, with position and direction.
-- Loading when all wagons are full, or unloading when empty, does nothing.
-- This makes route order matter, e.g. cross the wooden bridge before loading.
+Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
+The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 
-**Verifier**
-- Track load as part of the solver state (same idea as switch state).
-- Report for new levels whether they can be solved without load changes (they should not be, where loading is the point).
+## Next steps
+1. **Playtest Ödemarken** (level 41) and add the rating to `docs/human-tester.md`.
+   Do not reveal how a new level is built (decoys, traps, solution) before it is played.
+2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt
+   into the solution. The player's own description of what is hard: a wrong choice that is
+   only discovered far along (Långa vägen) versus one fixed on the spot (Slalom).
+   Then design for it.
+3. **Reorder the Mästare group** by the measure and the ratings (the two 4s are in the
+   middle of the group now).
+4. **Ratings from a child** (the target group is 8–12): they may find mechanics harder
+   than the adult player, who rated the whole Expert group 1.
+5. Later: remake the shop.
 
-**Levels**
-- 10–12 new levels: first bridges/weight only, then loading/unloading, then combined with tunnels and switches.
-- Each new mechanic gets an intro level with a tip.
-
-## 2. Coins and shop (cosmetic only)
-- Coins earned = sum of best coins per level (replaying never gives the same coins twice). Balance = earned − spent.
-- Coins buy only cosmetics: locomotive colours, wagon colours, smoke colour, themes (e.g. winter). Nothing that changes how a level is solved.
-- Shop screen reachable from level select. Bought items are kept and can be switched freely.
-- Save data is migrated so existing players keep their stars.
+## How new levels were designed (for reference)
+Hand-drawn base map → an optimiser mutates trees, rocks and coins, re-solves each time and
+keeps changes that raise the score, with hard rules: all coins, inventory = exactly the
+solution's pieces, 1–2 solutions, nothing blocking tunnel openings, switch exits or gates,
+the level's main mechanic must be needed. The optimiser scripts were temporary; rebuild
+them from this description and `tools/difficulty.js` if needed.
 
 ## Rules (unchanged)
 - No dependencies, static site only. UI text Swedish, code English.
