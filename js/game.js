@@ -211,6 +211,8 @@ const Sound = {
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
+// A coin drawn with CSS: the coin emoji is missing from older emoji fonts (e.g. Windows 10)
+const COIN = '<span class="coin-icon"></span>';
 const canvas = $('board');
 const ctx = canvas.getContext('2d');
 
@@ -452,7 +454,7 @@ function updateUI() {
   $('btnBackToEdit').disabled = running;
   const total = cells.filter((c) => c.coin).length;
   const got = run ? run.coinsTaken.size : 0;
-  $('coinInfo').textContent = `🪙 Mynt: ${got} / ${total}`;
+  $('coinInfo').innerHTML = `${COIN} Mynt: ${got} / ${total}`;
   // Weight and delivery info only where they matter
   const ti = $('trainInfo');
   ti.classList.toggle('hidden', !showWeight && !deliver);
@@ -468,7 +470,7 @@ function levelGroup(i) {
 }
 
 function buildLevelGrid() {
-  $('wallet').textContent = `🪙 ${balance()} mynt`;
+  $('wallet').innerHTML = `${COIN} ${balance()} mynt`;
   const grid = $('levelGrid');
   grid.innerHTML = '';
   LEVELS.forEach((lv, i) => {
@@ -486,12 +488,13 @@ function buildLevelGrid() {
   });
 }
 
-// field: optional read-only text (e.g. a link to copy)
-function showOverlay({ icon, title, stars = null, text, extra = '', field = null, buttons }) {
+// field: optional read-only text (e.g. a link to copy); extraCoin: a coin before the extra line
+function showOverlay({ icon, title, stars = null, text, extra = '', extraCoin = false, field = null, buttons }) {
   $('ovIcon').textContent = icon;
   $('ovTitle').textContent = title;
   $('ovText').textContent = text;
   $('ovExtra').textContent = extra;
+  if (extraCoin && extra) $('ovExtra').insertAdjacentHTML('afterbegin', COIN + ' ');
   $('ovField').classList.toggle('hidden', field === null);
   $('ovField').value = field || '';
   $('ovStars').innerHTML = stars === null ? '' :
@@ -671,7 +674,7 @@ $('btnReset').addEventListener('click', () => {
 
 // ---------- Shop screen ----------
 function buildShop() {
-  $('shopWallet').textContent = `🪙 ${balance()} mynt`;
+  $('shopWallet').innerHTML = `${COIN} ${balance()} mynt`;
   const list = $('shopList');
   list.innerHTML = '';
   for (const group of SHOP) {
@@ -693,7 +696,7 @@ function buildShop() {
       const b = document.createElement('button');
       if (active) { b.textContent = '✓ Vald'; b.disabled = true; b.className = 'chosen'; }
       else if (owned) { b.textContent = 'Använd'; b.className = 'use'; }
-      else { b.textContent = `Köp 🪙 ${it.price}`; b.className = 'buy'; b.disabled = balance() < it.price; }
+      else { b.innerHTML = `Köp ${COIN} ${it.price}`; b.className = 'buy'; b.disabled = balance() < it.price; }
       b.addEventListener('click', () => {
         if (!owned) {
           if (balance() < it.price) return;
@@ -946,7 +949,7 @@ function finishRun() {
     const fresh = Math.max(0, got - before);
     save.coins[L.id] = Math.max(before, got);
     writeSave();
-    const extra = fresh ? `🪙 +${fresh} ${fresh === 1 ? 'nytt mynt' : 'nya mynt'} till butiken!` :
+    const extra = fresh ? `+${fresh} ${fresh === 1 ? 'nytt mynt' : 'nya mynt'} till butiken!` :
       got ? 'Mynten på den här banan har du redan tagit.' : '';
     const last = levelIndex === LEVELS.length - 1;
     const text = stars === 3 ? 'Alla mynt! Perfekt resa!' :
@@ -954,7 +957,7 @@ function finishRun() {
     const buttons = [{ label: 'Försök igen', alt: true, onClick: () => stopRun() }];
     if (!last) buttons.push({ label: 'Nästa bana ▶', onClick: () => loadLevel(levelIndex + 1) });
     else buttons.push({ label: 'Alla banor', onClick: () => showScreen('levels') });
-    showOverlay({ icon: last ? '🏆' : '🎉', title: last && stars === 3 ? 'Du är tågmästare!' : 'Bra jobbat!', stars, text, extra, buttons });
+    showOverlay({ icon: last ? '🏆' : '🎉', title: last && stars === 3 ? 'Du är tågmästare!' : 'Bra jobbat!', stars, text, extra, extraCoin: fresh > 0, buttons });
   } else {
     const msgs = {
       offmap: 'Tåget körde rakt ut från kartan!',

@@ -172,7 +172,12 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
 .my-level .shop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 2px; }
 .my-status { font-size: 15px; color: #777; margin-bottom: 8px; min-height: 1.4em; }
 .my-buttons { display: flex; gap: 6px; }
-.my-buttons button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; }
+/* Icon above the label, so the three buttons fit however narrow the card is */
+.my-buttons button {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 2px; font-size: 14px; color: #fff; white-space: nowrap;
+}
+.my-buttons button .icon { font-size: 18px; line-height: 1.1; }
 .my-buttons button.play { background: #27ae60; box-shadow: 0 3px 0 #1e8449; }
 .my-buttons button.edit { background: #2980b9; box-shadow: 0 3px 0 #1f618d; }
 .my-buttons button.share { background: #f39c12; box-shadow: 0 3px 0 #b9770e; }
@@ -232,6 +237,12 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
 .shop-item button.buy { background: #f39c12; box-shadow: 0 3px 0 #b9770e; }
 .shop-item button.use { background: #2980b9; box-shadow: 0 3px 0 #1f618d; }
 .shop-item button.chosen { background: #27ae60; box-shadow: 0 3px 0 #1e8449; opacity: 1; }
+/* A coin drawn with CSS (the coin emoji is missing from older emoji fonts) */
+.coin-icon {
+  display: inline-block; width: .95em; height: .95em; border-radius: 50%; vertical-align: -.13em;
+  background: radial-gradient(circle at 35% 30%, #fff6c2, #f4d03f 45%, #b7950b);
+  box-shadow: inset 0 0 0 .08em #9a7d0a, 0 .05em .08em rgba(0,0,0,.25);
+}
 #ovExtra { font-size: 17px; font-weight: bold; color: #b9770e; margin: 0; }
 #ovExtra:empty { display: none; }
 

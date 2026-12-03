@@ -49,8 +49,9 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   the route, play, share link, friend opens it, bad link, built-in levels unchanged).
 - **Next for the editor**: playtest with a child; switches, gates/levers, load stations and
   train weight (need extra settings UI); undo; maybe a "Tom karta" button.
-- Known, not from the editor: 🪙 (and 🪨) emoji show as empty boxes on Windows 10 fonts
-  (wallet and coin counter). The editor draws its tool icons on canvas for this reason.
+- 🪙 and 🪨 emoji show as empty boxes on Windows 10 fonts. Do not use them: coins in the UI
+  are a CSS coin (`COIN` in `js/game.js`, class `coin-icon`), and the editor draws its tool
+  icons on canvas.
 
 ## In progress: a level that is really difficulty 5
 No level has been rated 5 yet. The player's hardest so far: Superexpressen and

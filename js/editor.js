@@ -535,16 +535,21 @@ function buildMyLevels() {
       lv.best ? '⭐'.repeat(lv.best) + '☆'.repeat(3 - lv.best) : 'Klar att spela';
     const row = document.createElement('div');
     row.className = 'my-buttons';
-    const btn = (label, cls, onClick, disabled = false) => {
+    const btn = (icon, label, cls, onClick, disabled = false) => {
       const b = document.createElement('button');
-      b.textContent = label; b.className = cls; b.disabled = disabled;
+      b.className = cls; b.disabled = disabled;
+      const i = document.createElement('span');
+      i.className = 'icon'; i.textContent = icon;
+      b.append(i);
+      if (label) { const t = document.createElement('span'); t.textContent = label; b.append(t); }
+      if (!label) b.title = 'Ta bort';
       b.addEventListener('click', () => { Sound.init(); onClick(); });
       row.appendChild(b);
     };
-    btn('▶ Spela', 'play', () => playMine(lv), !lv.inv);
-    btn('✏️ Ändra', 'edit', () => enterEdit(lv));
-    btn('🔗 Dela', 'share', () => shareLevel(lv), !lv.inv);
-    btn('🗑️', 'delete', () => deleteLevel(lv));
+    btn('▶', 'Spela', 'play', () => playMine(lv), !lv.inv);
+    btn('✏️', 'Ändra', 'edit', () => enterEdit(lv));
+    btn('🔗', 'Dela', 'share', () => shareLevel(lv), !lv.inv);
+    btn('🗑️', '', 'delete', () => deleteLevel(lv));
     card.append(cv, name, status, row);
     list.appendChild(card);
   }
