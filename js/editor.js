@@ -299,13 +299,8 @@ function drawToolIcon(g, id) {
     if (id === 'start') arrow(76, 48, 0, '#27ae60');
     else arrow(16, 48, 0, '#e74c3c');
   } else if (id === 'tunnel') {
-    drawTrack(g, [[E, W]], 0, 0, s, STYLES.fixed);
-    const hg = g.createRadialGradient(58, 30, 6, 62, 48, 50);
-    hg.addColorStop(0, '#c9a98c'); hg.addColorStop(0.5, '#8d6e63'); hg.addColorStop(1, '#4e342e');
-    g.fillStyle = hg;
-    g.beginPath(); g.moveTo(36, 0); g.quadraticCurveTo(118, -10, 96, 48); g.quadraticCurveTo(118, 106, 36, 96); g.closePath(); g.fill();
-    g.fillStyle = '#a7a29a'; g.beginPath(); g.ellipse(38, 48, 12, 30, 0, 0, 7); g.fill();
-    g.fillStyle = '#111'; g.beginPath(); g.ellipse(38, 48, 7, 22, 0, 0, 7); g.fill();
+    drawTrack(g, [[N, S]], 0, 0, s, STYLES.fixed);
+    drawTunnelPortal(g, 0, 6, s * 0.94, S, TUNNEL_COLORS[0]);
   } else if (id === 'track') {
     drawTrack(g, [[S, E]], 0, 0, s, STYLES.fixed);
   }
