@@ -128,8 +128,9 @@ const copyLevel = (lv) => JSON.parse(JSON.stringify(lv));
 const puzzleKey = (lv) => JSON.stringify([lv.map, lv.start, lv.goal, lv.tunnels, lv.inv,
   lv.switches, lv.cargo, lv.gates, lv.train, lv.deliver]);
 
-// Put the tested working copy into "Mina banor" (replacing the old version)
-function saveDraft() {
+// Put the tested working copy into "Mina banor" (replacing the old version).
+// share = go straight on to the share box instead of the "Sparad!" message.
+function saveDraft(share = false) {
   if (!draft.inv) return;
   const k = myLevels.findIndex((m) => m.id === draft.id);
   const old = k >= 0 ? myLevels[k] : null;
@@ -142,6 +143,7 @@ function saveDraft() {
   Sound.coin();
   stopRun();
   showScreen('mine');
+  if (share) return shareLevel(lv, `"${lv.name}" är sparad i Mina banor. `);
   showOverlay({
     icon: '💾', title: 'Sparad!',
     text: `"${lv.name}" finns nu i Mina banor. Där kan du spela den och dela den med en kompis.`,
@@ -596,10 +598,11 @@ function customWin(r) {
     showOverlay({
       icon: '🎉', title: 'Banan går att klara!', stars,
       text: `Alla mynt! Du använde ${n} bitar: ${piecesText(draft.inv)}. Det är de bitarna den som spelar får.`,
-      extra: 'Nu kan du spara banan.',
+      extra: 'Nu kan du spara banan och dela den med en kompis.',
       buttons: [
         { label: 'Ändra mer', alt: true, onClick: () => backToEdit() },
         { label: '💾 Spara', onClick: () => saveDraft() },
+        { label: '🔗 Spara och dela', onClick: () => saveDraft(true) },
       ],
     });
     return;
@@ -612,6 +615,7 @@ function customWin(r) {
     buttons: [
       { label: 'Försök igen', alt: true, onClick: () => stopRun() },
       { label: 'Mina banor', onClick: () => showScreen('mine') },
+      ...(lv && lv.inv ? [{ label: '🔗 Dela', onClick: () => { stopRun(); shareLevel(lv); } }] : []),
     ],
   });
 }
@@ -801,7 +805,7 @@ function shareLink(lv) {
   return location.href.split(/[?#]/)[0] + '?bana=' + encodeLevel(lv);
 }
 
-function shareLevel(lv) {
+function shareLevel(lv, before = '') {
   const link = shareLink(lv);
   const copy = () => {
     const f = $('ovField');
@@ -812,7 +816,7 @@ function shareLevel(lv) {
   };
   showOverlay({
     icon: '🔗', title: 'Dela banan',
-    text: `Skicka länken till en kompis, så kan hen spela "${lv.name}".`,
+    text: `${before}Skicka länken till en kompis, så kan hen spela "${lv.name}".`,
     field: link,
     buttons: [
       { label: 'Klar', alt: true, onClick: () => {} },

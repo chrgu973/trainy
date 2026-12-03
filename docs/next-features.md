@@ -62,6 +62,8 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
 - **Sound** (2026-12-03): wheel clatter at each new piece of track, steam chuffs and hiss, a
   three-note steam whistle, clapping and cheering at the goal, cracking (wood) or groaning
   (steel) bridges with splash and bubbles, a heavier crash. All generated in `Sound`.
+- **Share right away** (2026-12-03): after a test with all coins, "🔗 Spara och dela" saves and
+  opens the share box; the win box on an own level has "🔗 Dela".
 - **Next for the editor**: playtest with a child; undo; maybe a "Tom karta" button.
 - 🪙 and 🪨 emoji show as empty boxes on Windows 10 fonts. Do not use them: coins in the UI
   are a CSS coin (`COIN` in `js/game.js`, class `coin-icon`), and the editor draws its tool
