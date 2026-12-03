@@ -293,9 +293,9 @@ function drawToolIcon(g, id) {
     g.strokeStyle = '#9a7d0a'; g.lineWidth = 3; g.beginPath(); g.arc(48, 48, 18, 0, 7); g.stroke();
   } else if (id === 'start' || id === 'goal') {
     drawTrack(g, [[E, W]], 0, 0, s, STYLES.fixed);
-    const rc = id === 'start' ? ['#e8705f', '#a93226'] : ['#6fb3e0', '#1f618d'];
-    g.fillStyle = '#e4dfd5'; g.fillRect(4, 6, 88, 16);
-    g.fillStyle = rc[0]; g.fillRect(22, 4, 52, 9); g.fillStyle = rc[1]; g.fillRect(22, 13, 52, 9);
+    g.save(); g.translate(s / 2, s / 2); g.scale(s, s);
+    drawPlatform(g, true, id === 'start');
+    g.restore();
     if (id === 'start') arrow(76, 48, 0, '#27ae60');
     else arrow(16, 48, 0, '#e74c3c');
   } else if (id === 'tunnel') {

@@ -20,6 +20,12 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   in `js/game.js`).
 - **41 levels in four groups**, ordered by difficulty within each group:
   Basics 1–12, Expert 13–20, Godståg 21–33, Mästare 34–41.
+- **Graphics** (2026-12-03, all in `js/game.js`, decoration only): tunnels seen from above;
+  train wheels and side rods turn, the train leans in curves, steam when it starts and stops;
+  stations with a house, two platforms, people, lamp and flag (people cheer and the bunting
+  flutters at the goal when the train arrives); cars tip over in a crash (drawn crash star
+  instead of the 💥 emoji); wooden trestle and blue steel truss bridges; trees sway, water
+  ripples, cloud shadows, butterflies (not in winter) and now and then a flock of birds.
 - **Difficulty tools**: `tools/verify-levels.js` (solvability, the authority),
   `tools/difficulty.js` (calibrated measure), `tools/human-tester.js` (person-like player,
   hidden-complexity and decoy counts). Calibration against one player's ratings of all
