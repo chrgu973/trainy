@@ -1724,103 +1724,118 @@ function drawPortalHill(c, px, py) {
   drawTunnelPortal(ctx, px, py, CS, pt.side, pt.color);
 }
 
-// A tunnel portal on any canvas (also the editor's tool icon): a hill with a stone headwall
-// and an arched opening facing `side`. The arch stones have the tunnel's colour, so the two
-// ends of a tunnel are easy to pair. Drawn in cell units, in a frame where the opening faces
-// down (+y); the frame is rotated to the real side.
+// A tunnel portal on any canvas (also the editor's tool icon), seen from above like the rest
+// of the board: a grassy hill casting a shadow, the top of a stone headwall and a low,
+// foreshortened arch over the dark opening facing `side`. The wall top and the arch stones
+// have the tunnel's colour, so the two ends of a tunnel are easy to pair. Drawn in cell
+// units, in a frame where the opening faces down (+y); the frame is rotated to the real side.
 function drawTunnelPortal(g, px, py, s, side, color) {
   const th = theme();
   const rot = Math.atan2(DY[side], DX[side]) - Math.PI / 2;
-  // light direction (top-left in the world) expressed in the rotated frame
+  // world directions (light from the top-left, shadow to the bottom-right) in the rotated frame
   const cr = Math.cos(-rot), sr = Math.sin(-rot);
-  const lx = -0.25 * cr + 0.3 * sr, ly = -0.25 * sr - 0.3 * cr;
-  const BASE = 0.34;                          // where the headwall meets the ground
-  const R0 = 0.23, R1 = 0.32, AY = 0.07;      // arch: inner and outer radius, centre height
+  const toFrame = (x, y) => [x * cr - y * sr, x * sr + y * cr];
+  const [lx, ly] = toFrame(-0.25, -0.3);
+  const [shx, shy] = toFrame(0.06, 0.08);
+  const GROUND = 0.32;                // where the portal face meets the ground
+  const TOP = 0.15;                   // top edge of the face (foreshortened, seen from above)
+  const RX0 = 0.21, RX1 = 0.29;       // arch: inner and outer half-width
+  const RY0 = 0.12, RY1 = 0.16;       // arch: inner and outer height (squashed)
   g.save();
   g.translate(px + s / 2, py + s / 2);
   g.rotate(rot);
   g.scale(s, s);
 
-  // Hill behind the wall: earth with grass (or snow) on top
-  g.beginPath();
-  g.moveTo(-0.5, BASE);
-  g.bezierCurveTo(-0.62, -0.2, -0.34, -0.62, 0, -0.62);
-  g.bezierCurveTo(0.34, -0.62, 0.62, -0.2, 0.5, BASE);
-  g.closePath();
-  const hg = g.createRadialGradient(lx, ly - 0.15, 0.05, 0, -0.15, 0.75);
-  hg.addColorStop(0, '#c9a98c'); hg.addColorStop(0.5, '#8d6e63'); hg.addColorStop(1, '#4e342e');
+  const hill = () => {
+    g.beginPath();
+    g.moveTo(-0.47, TOP + 0.02);
+    g.bezierCurveTo(-0.58, -0.28, -0.32, -0.5, 0, -0.5);
+    g.bezierCurveTo(0.32, -0.5, 0.58, -0.28, 0.47, TOP + 0.02);
+    g.closePath();
+  };
+  // Shadow on the ground
+  g.save(); g.translate(shx, shy); hill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fill(); g.restore();
+
+  // Hill top: lit from the top-left, darker towards the foot
+  const col = th.snow ? ['#ffffff', '#e3ecf4', '#9fb3c4'] : ['#b5e58a', '#6fb64f', '#3d7a2e'];
+  hill();
+  const hg = g.createRadialGradient(lx * 0.7, -0.12 + ly * 0.7, 0.03, 0, -0.08, 0.62);
+  hg.addColorStop(0, col[0]); hg.addColorStop(0.55, col[1]); hg.addColorStop(1, col[2]);
   g.fillStyle = hg; g.fill();
-  const top = th.snow ? ['#ffffff', '#d4e1ec'] : ['#a5e07a', '#4c9a3c'];
-  const gg = g.createRadialGradient(lx * 0.5, -0.36 + ly * 0.5, 0.02, 0, -0.34, 0.4);
-  gg.addColorStop(0, top[0]); gg.addColorStop(1, top[1]);
-  g.fillStyle = gg;
-  g.beginPath(); g.ellipse(0, -0.36, 0.4, 0.24, 0, 0, 7); g.fill();
-
-  // Stone headwall with mortar joints
-  const wall = g.createLinearGradient(0, -0.2, 0, BASE);
-  wall.addColorStop(0, '#dcd6ca'); wall.addColorStop(1, '#a29b8f');
-  g.fillStyle = wall;
-  roundRectPath(g, -0.44, -0.2, 0.88, BASE + 0.2, 0.03); g.fill();
-  g.strokeStyle = 'rgba(90,80,70,.35)'; g.lineWidth = 0.012;
-  g.beginPath();
-  const rowsY = [-0.2, -0.05, 0.1, 0.24, BASE];
-  for (let r = 1; r < rowsY.length - 1; r++) { g.moveTo(-0.44, rowsY[r]); g.lineTo(0.44, rowsY[r]); }
-  for (let r = 0; r < rowsY.length - 1; r++) {
-    for (const x of r % 2 ? [-0.38, 0.38] : [-0.26, 0.26]) { g.moveTo(x, rowsY[r]); g.lineTo(x, rowsY[r + 1]); }
+  g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 0.014; g.stroke();
+  // a few bushes and stones on the hill
+  for (const [bx, by, br] of [[-0.24, -0.22, 0.07], [0.27, -0.12, 0.06], [0.04, -0.36, 0.05]]) {
+    g.fillStyle = 'rgba(0,0,0,.2)';
+    g.beginPath(); g.arc(bx + shx * 0.4, by + shy * 0.4, br, 0, 7); g.fill();
+    g.fillStyle = th.snow ? '#f4f8fb' : '#4f9a3a';
+    g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill();
+    g.fillStyle = th.snow ? '#ffffff' : '#7cc75a';
+    g.beginPath(); g.arc(bx + lx * 0.08, by + ly * 0.08, br * 0.5, 0, 7); g.fill();
   }
-  g.stroke();
-  // coping stones along the top of the wall
-  g.fillStyle = '#857d71'; g.fillRect(-0.47, -0.26, 0.94, 0.08);
-  g.fillStyle = th.snow ? '#ffffff' : '#ece7dd'; g.fillRect(-0.47, -0.26, 0.94, 0.028);
+  g.fillStyle = '#9e978c';
+  for (const [sx, sy] of [[0.15, -0.3], [-0.1, -0.05]]) {
+    g.beginPath(); g.ellipse(sx, sy, 0.03, 0.022, 0.4, 0, 7); g.fill();
+  }
 
-  // Arch stones (voussoirs) in the tunnel's colour
+  // Portal face: a low strip of stone wall
+  const face = g.createLinearGradient(0, TOP, 0, GROUND);
+  face.addColorStop(0, '#d6d0c4'); face.addColorStop(1, '#9a9387');
+  g.fillStyle = face;
+  g.fillRect(-0.42, TOP, 0.84, GROUND - TOP);
+  g.strokeStyle = 'rgba(90,80,70,.4)'; g.lineWidth = 0.01;
   g.beginPath();
-  g.arc(0, AY, R1, Math.PI, 0);
-  g.lineTo(R1, BASE); g.lineTo(R0, BASE);
-  g.arc(0, AY, R0, 0, Math.PI, true);
-  g.lineTo(-R0, BASE); g.lineTo(-R1, BASE);
+  g.moveTo(-0.42, (TOP + GROUND) / 2); g.lineTo(0.42, (TOP + GROUND) / 2);
+  for (const x of [-0.36, 0.36]) { g.moveTo(x, TOP); g.lineTo(x, (TOP + GROUND) / 2); }
+  for (const x of [-0.32, 0.32]) { g.moveTo(x, (TOP + GROUND) / 2); g.lineTo(x, GROUND); }
+  g.stroke();
+
+  // Top of the wall seen from above: coping stones in the tunnel's colour
+  const CT = TOP - 0.08;
+  roundRectPath(g, -0.46, CT, 0.92, 0.09, 0.025);
+  g.fillStyle = color; g.fill();
+  const cs = g.createLinearGradient(0, CT, 0, TOP + 0.01);
+  cs.addColorStop(0, 'rgba(255,255,255,.4)'); cs.addColorStop(1, 'rgba(0,0,0,.15)');
+  g.fillStyle = cs; g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.014; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 0.01;
+  g.beginPath();
+  for (const x of [-0.27, -0.09, 0.09, 0.27]) { g.moveTo(x, CT + 0.01); g.lineTo(x, TOP); }
+  g.stroke();
+  if (th.snow) {
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    roundRectPath(g, -0.45, CT, 0.9, 0.04, 0.02); g.fill();
+  }
+
+  // Arch stones in the tunnel's colour, squashed because we look at the face from above
+  g.beginPath();
+  g.ellipse(0, GROUND, RX1, RY1, 0, Math.PI, 0);
+  g.ellipse(0, GROUND, RX0, RY0, 0, 0, Math.PI, true);
   g.closePath();
   g.fillStyle = color; g.fill();
-  const shade = g.createLinearGradient(0, AY - R1, 0, BASE);
-  shade.addColorStop(0, 'rgba(255,255,255,.28)'); shade.addColorStop(1, 'rgba(0,0,0,.18)');
-  g.fillStyle = shade; g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.014; g.stroke();
-  // joints between the stones, and a light keystone at the top
-  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 0.012;
+  g.fillStyle = 'rgba(0,0,0,.12)'; g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.012; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 0.01;
   g.beginPath();
-  for (let k = 1; k < 7; k++) {
-    const a = Math.PI + k * Math.PI / 7;
-    if (k === 3 || k === 4) continue; // around the keystone
-    g.moveTo(Math.cos(a) * R0, AY + Math.sin(a) * R0); g.lineTo(Math.cos(a) * R1, AY + Math.sin(a) * R1);
+  for (let k = 1; k < 6; k++) {
+    const a = Math.PI + k * Math.PI / 6;
+    g.moveTo(Math.cos(a) * RX0, GROUND + Math.sin(a) * RY0);
+    g.lineTo(Math.cos(a) * RX1, GROUND + Math.sin(a) * RY1);
   }
-  for (const x of [-1, 1]) { g.moveTo(x * R0, 0.2); g.lineTo(x * R1, 0.2); }
   g.stroke();
-  const ka = 0.2;
-  g.beginPath();
-  g.moveTo(Math.cos(-Math.PI / 2 - ka * 0.8) * R0, AY + Math.sin(-Math.PI / 2 - ka * 0.8) * R0);
-  g.lineTo(Math.cos(-Math.PI / 2 - ka) * (R1 + 0.035), AY + Math.sin(-Math.PI / 2 - ka) * (R1 + 0.035));
-  g.lineTo(Math.cos(-Math.PI / 2 + ka) * (R1 + 0.035), AY + Math.sin(-Math.PI / 2 + ka) * (R1 + 0.035));
-  g.lineTo(Math.cos(-Math.PI / 2 + ka * 0.8) * R0, AY + Math.sin(-Math.PI / 2 + ka * 0.8) * R0);
-  g.closePath();
-  g.fillStyle = color; g.fill();
-  g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.014; g.stroke();
 
-  // Dark opening, darkest at the top of the arch, with the rails fading into it
+  // Dark opening with the rails fading into it
   g.beginPath();
-  g.moveTo(-R0, BASE); g.lineTo(-R0, AY);
-  g.arc(0, AY, R0, Math.PI, 0);
-  g.lineTo(R0, BASE);
+  g.ellipse(0, GROUND, RX0, RY0, 0, Math.PI, 0);
   g.closePath();
-  const hole = g.createLinearGradient(0, BASE, 0, AY - R0);
-  hole.addColorStop(0, '#3a3a3a'); hole.addColorStop(0.5, '#141414'); hole.addColorStop(1, '#030303');
+  const hole = g.createLinearGradient(0, GROUND, 0, GROUND - RY0);
+  hole.addColorStop(0, '#2c2c2c'); hole.addColorStop(1, '#050505');
   g.fillStyle = hole; g.fill();
-  const rail = g.createLinearGradient(0, BASE, 0, 0.02);
-  rail.addColorStop(0, 'rgba(215,222,226,.85)'); rail.addColorStop(1, 'rgba(215,222,226,0)');
-  g.strokeStyle = rail; g.lineWidth = 0.03;
+  const rail = g.createLinearGradient(0, GROUND + 0.02, 0, GROUND - RY0 * 0.8);
+  rail.addColorStop(0, 'rgba(215,222,226,.9)'); rail.addColorStop(1, 'rgba(215,222,226,0)');
+  g.strokeStyle = rail; g.lineWidth = 0.028;
   g.beginPath();
-  g.moveTo(-0.17, BASE); g.lineTo(-0.1, 0.02);
-  g.moveTo(0.17, BASE); g.lineTo(0.1, 0.02);
+  g.moveTo(-0.17, GROUND + 0.02); g.lineTo(-0.13, GROUND - RY0 * 0.8);
+  g.moveTo(0.17, GROUND + 0.02); g.lineTo(0.13, GROUND - RY0 * 0.8);
   g.stroke();
   g.restore();
 }
