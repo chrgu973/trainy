@@ -19,6 +19,9 @@ const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2
 // The value is the heaviest train the bridge carries. Train weight = 1 (loco) + wagons + load.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
 const isBridge = (t) => t in BRIDGE_MAX;
+// High ground (the level's `high` layer) is reached only by ramps. Going up a ramp the
+// locomotive pulls a train of at most this weight; going down any train is fine.
+const CLIMB_MAX = 4;
 
 const TRAIN_SPEED = 2.0;   // cells per second
 const CAR_GAP = 0.72;      // distance between car centres (cells)
@@ -85,11 +88,11 @@ const SHOP = [
 ];
 const THEMES = {
   summer: { ground: ['#a6da72', '#7cbd4d'], blades: ['rgba(60,120,40,.45)', 'rgba(210,240,160,.5)'], flowers: true,
-    water: ['#3f97d8', '#2a6fae'], bank: '#d8c99b', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'] },
+    water: ['#3f97d8', '#2a6fae'], bank: '#d8c99b', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,250,185,.34)' },
   autumn: { ground: ['#c7c26a', '#9fa448'], blades: ['rgba(110,100,40,.45)', 'rgba(240,225,150,.5)'], leaves: true,
-    water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'] },
+    water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'], high: 'rgba(255,240,185,.32)' },
   winter: { ground: ['#f7fbff', '#d9e6f0'], blades: ['rgba(150,180,205,.35)', 'rgba(255,255,255,.9)'], snow: true, ice: true,
-    water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'] },
+    water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'], high: 'rgba(255,255,255,.55)' },
 };
 const shopItem = (id) => SHOP.flatMap((g) => g.items).find((it) => it.id === id);
 const equipped = (cat) => shopItem(save.equipped[cat]) || SHOP.find((g) => g.cat === cat).items[0];
@@ -260,6 +263,11 @@ const Sound = {
       this.tone(380 + Math.random() * 900, 0.18, 'square', 0.03, 0.03 + Math.random() * 0.35);
     }
   },
+  // A train too heavy for the hill: the chuffs slow down, then a sad slide down
+  stall() {
+    [[0, 0.1], [0.25, 0.08], [0.55, 0.06]].forEach(([d, v]) => this.noise(0.2, v, d, 800, { type: 'bandpass', to: 220, q: 0.9, attack: 0.01 }));
+    this.tone(440, 0.7, 'triangle', 0.08, 0.6, 170);
+  },
   cargo(delta) { this.tone(delta > 0 ? 220 : 330, 0.12, 'square', 0.07); this.tone(delta > 0 ? 330 : 220, 0.12, 'square', 0.07, 0.1); },
   // The bridge gives way (wood cracks, steel groans), the train hits the water, bubbles rise
   splash(steel = false) {
@@ -381,7 +389,8 @@ function parseLevel(def, seedBase = 0) {
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const ch = L.map[y][x];
-      const c = { x, y, terrain: 'grass', coin: false, fixed: null, station: null, seed: hash(y * 31 + x + i * 7) };
+      const c = { x, y, terrain: 'grass', coin: false, fixed: null, station: null, seed: hash(y * 31 + x + i * 7),
+        high: !!(L.high && L.high[y] && L.high[y][x] === '^') };
       if (ch === '#') c.terrain = 'rock';
       else if (ch === 'T') c.terrain = 'tree';
       else if (ch === '~') c.terrain = 'water';
@@ -393,6 +402,7 @@ function parseLevel(def, seedBase = 0) {
       else if (ch === 'L') c.cargo = true;
       else if (ch === 'G') c.gate = true;
       else if (ch === 'K') c.lever = true;
+      else if (ch === 'R') { c.ramp = true; c.high = false; }
       else if (FIXED[ch]) c.fixed = { ...FIXED[ch] };
       cells.push(c);
     }
@@ -421,14 +431,19 @@ function parseLevel(def, seedBase = 0) {
     gateAt.set(g.at[1] * cols + g.at[0], { k, ns: g.axis === 'NS', color });
     if (g.lever) leverAt.set(g.lever[1] * cols + g.lever[0], { k, ns: g.leverAxis === 'NS', color });
   });
+  (L.ramps || []).forEach((r) => { // in the editor a ramp may point the wrong way: drawn, still a ramp
+    const c = cells[r.at[1] * cols + r.at[0]];
+    if (c && c.ramp) c.rampUp = DIR[r.up];
+  });
   train = { wagons: 2, load: 0, ...(L.train || {}) };
   deliver = L.deliver || 0;
-  // Weight matters when there are bridges and either the load can change or the train is
-  // too heavy for one of the bridge types on offer.
-  const bridges = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0);
-  showWeight = bridges.length > 0 &&
-    (cargoAt.size > 0 || bridges.some((t) => BRIDGE_MAX[t] < 1 + train.wagons + train.load));
-  invalidateGraphics(); // bridge signs depend on showWeight
+  // Weight matters when there are bridges or ramps and either the load can change or the
+  // train is too heavy for one of them.
+  const limits = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0).map((t) => BRIDGE_MAX[t]);
+  if (cells.some((c) => c.ramp)) limits.push(CLIMB_MAX);
+  showWeight = limits.length > 0 &&
+    (cargoAt.size > 0 || limits.some((m) => m < 1 + train.wagons + train.load));
+  invalidateGraphics(); // bridge and ramp signs depend on showWeight
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   placed = new Map();
@@ -476,10 +491,13 @@ const invCount = (type) => L.inv[type] || 0;
 const leftCount = (type) => invCount(type) - usedCount(type);
 
 function canBuildOn(c) {
-  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && (c.terrain === 'grass' || c.terrain === 'water');
+  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp && (c.terrain === 'grass' || c.terrain === 'water');
 }
 // Bridges only on water, and only bridges on water
 const fitsTerrain = (type, c) => isBridge(type) === (c.terrain === 'water');
+// Height of a cell at one of its edges: 1 on high ground, 0 on low ground. A ramp is low at
+// its foot and high at its top. The train can only cross an edge where both sides match.
+const edgeHeight = (c, side) => (c.ramp ? (side === c.rampUp ? 1 : 0) : (c.high ? 1 : 0));
 
 // Load right now: changes during a run when the train passes load stations
 function currentLoad() {
@@ -865,6 +883,8 @@ function simulate() {
     const c = cellAt(nx, ny);
     const fail = (reason) => ({ segs, result: 'crash', reason, at: { x: x + 0.5 + DX[dir] * 0.5, y: y + 0.5 + DY[dir] * 0.5 } });
     if (!c) return fail('offmap');
+    const hFrom = edgeHeight(cellAt(x, y), dir), hTo = edgeHeight(c, entry);
+    if (hFrom !== hTo) return fail(hFrom > hTo ? 'cliffDown' : 'cliffUp');
     if (c.station === 'goal') {
       if (entry === goalSide) {
         segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
@@ -929,6 +949,18 @@ function simulate() {
       x = nx; y = ny; dir = opp(entry);
       continue;
     }
+    if (c.ramp) {
+      if (entry % 2 !== c.rampUp % 2) return fail('mismatch');
+      const climbing = entry === opp(c.rampUp);
+      if (climbing && weight() > CLIMB_MAX) {
+        // Too heavy: the train slows down halfway up, stops and rolls back
+        segs.push({ x: nx, y: ny, from: entry, kind: 'stall' });
+        return { segs, result: 'crash', reason: 'hill', soft: true, at: { x: nx + 0.5, y: ny + 0.5 }, hill: { weight: weight(), max: CLIMB_MAX } };
+      }
+      segs.push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', slope: climbing ? 1 : -1 });
+      x = nx; y = ny; dir = opp(entry);
+      continue;
+    }
     const p = pieceAt(c);
     if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
     const ex = exitFor(p, entry);
@@ -948,6 +980,7 @@ function edgePoint(x, y, s) { return { x: x + 0.5 + DX[s] * 0.5, y: y + 0.5 + DY
 
 function segLength(s) {
   if (s.kind === 'tunnel') return 0.8;
+  if (s.kind === 'stall') return 0.4;
   if (s.kind !== 'normal') return 0.5;
   return s.to === opp(s.from) ? 1 : Math.PI / 4;
 }
@@ -958,6 +991,7 @@ function segPoint(s, t) {
   if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
   if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
   if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
+  if (s.kind === 'stall') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t * 0.8, y: e.y + (cy - e.y) * t * 0.8 }; }
   if (s.kind === 'goal' || s.kind === 'collapse') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
   const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
   if (s.to === opp(s.from)) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
@@ -1066,10 +1100,13 @@ function finishRun() {
       tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
       gate: 'Bommen var stängd! Kör förbi spaken med samma färg först.',
       bridge: r.bridge && `Bron rasade! Tåget vägde ${r.bridge.weight}, men bron klarar bara ${r.bridge.max}.`,
+      hill: r.hill && `Tåget orkade inte uppför backen! Det vägde ${r.hill.weight}, men loket orkar bara dra ${r.hill.max} uppför.`,
+      cliffUp: 'Tåget körde in i en bergvägg! Upp på höglandet kommer tåget bara i en backe.',
+      cliffDown: 'Tåget körde över kanten! Ner från höglandet kommer tåget bara i en backe.',
       delivery: `Tåget kom fram med ${r.load} av ${deliver} ${deliver === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
     };
     const isLoop = r.result === 'loop';
-    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'] }[r.reason];
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'] }[r.reason];
     showOverlay({
       icon: isLoop ? '🔄' : special ? special[0] : '💥',
       title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
@@ -1082,7 +1119,11 @@ function finishRun() {
 function updateRun(dt) {
   if (!run || mode !== 'run') return;
   if (!run.ended) {
-    run.dist = Math.min(run.total, run.dist + TRAIN_SPEED * dt);
+    // Slower uphill, faster downhill; a train that is too heavy slows to a stop
+    const seg = run.segs[run.joint];
+    const pace = !seg ? 1 : seg.kind === 'stall' ? Math.max(0.12, 0.6 * (1 - (run.dist - run.cum[run.joint]) / 0.4)) :
+      seg.slope > 0 ? 0.6 : seg.slope < 0 ? 1.5 : 1;
+    run.dist = Math.min(run.total, run.dist + TRAIN_SPEED * dt * pace);
     // Coins: taken when the locomotive passes the middle of a coin cell
     for (let i = 0; i < run.segs.length; i++) {
       const s = run.segs[i];
@@ -1109,7 +1150,7 @@ function updateRun(dt) {
     // Smoke from the chimney
     run.chugT -= dt;
     if (run.chugT <= 0) {
-      run.chugT = 0.28;
+      run.chugT = pace < 1 ? 0.42 : 0.28;
       const p = poseAt(run.dist);
       if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08, rgb: smokeColor() });
       if (!p.hidden) Sound.chug();
@@ -1127,13 +1168,19 @@ function updateRun(dt) {
         const p = placed.get(run.bridge.idx);
         Sound.splash(p && p.type === 'steelBridge'); shake = 0.3; burst(run.at.x, run.at.y, 'splash', 45);
       }
+      else if (run.reason === 'hill') Sound.stall();
       else if (run.soft) Sound.error();
       else if (run.result === 'crash') { Sound.crash(); shake = 0.5; burst(run.at.x, run.at.y, 'crash', 30); }
       else Sound.error();
     }
   } else {
     run.endT += dt;
-    if (run.endT > 1.0) finishRun();
+    // wheels slipping on the hill: the chimney puffs hard
+    if (run.reason === 'hill' && run.endT < 0.5 && Math.random() < dt * 9) {
+      const p = poseAt(run.total);
+      particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.3, vy: -0.6, life: 1, max: 1, r: 0.1, rgb: smokeColor() });
+    }
+    if (run.endT > (run.reason === 'hill' ? 1.6 : 1.0)) finishRun();
   }
 }
 
@@ -1476,6 +1523,7 @@ function buildBackground() {
   for (const c of cells) {
     const px = c.x * s, py = c.y * s, r = rng(c.seed + 0.1);
     if ((c.x + c.y) % 2) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(px, py, s, s); }
+    if (c.high) { g.fillStyle = th.high; g.fillRect(px, py, s, s); }
     // grass blades (or snow sparkles in winter)
     g.lineWidth = Math.max(1, s * 0.014); g.lineCap = 'round';
     for (let k = 0; k < 16; k++) {
@@ -1483,16 +1531,146 @@ function buildBackground() {
       g.strokeStyle = r() < 0.5 ? th.blades[0] : th.blades[1];
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
-    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever;
+    if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
+  }
+  // Edges of the high ground: rock faces on the sides turned to the viewer, then what stands on the ground
+  for (const c of cells) if (c.high) drawCliffs(g, c, c.x * s, c.y * s, s);
+  for (const c of cells) {
+    const px = c.x * s, py = c.y * s;
+    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
     if (free && th.leaves) drawLeaves(g, c, px, py, s);
     else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
-    if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
     if (c.terrain === 'rock') drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, px, py, s);
     if (c.portal) {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
     }
+  }
+}
+
+// ----- High ground -----
+// The plateau is drawn as if seen a little from the south: its south and east edges show a rock
+// face that hangs down over the low cell next to it and throws a shadow. North and west edges
+// only get a sharp rim. Nothing is drawn where a ramp leads up onto the edge.
+const CLIFF_S = 0.26, CLIFF_E = 0.13;   // height of the south face and width of the east face (cells)
+const lowBeside = (c, side) => {
+  const n = cellAt(c.x + DX[side], c.y + DY[side]);
+  return !!n && !n.high && !(n.ramp && n.rampUp === opp(side));
+};
+function drawCliffs(g, c, px, py, s) {
+  const lowAt = (side) => lowBeside(c, side);
+  const fh = s * CLIFF_S, fw = s * CLIFF_E;
+  if (lowAt(S)) {
+    const w = s + (lowAt(E) ? fw : 0);
+    drawCliffShadow(g, px + s * 0.05, py + s + fh, w, s * 0.22, true);
+    drawRockFace(g, px, py + s, w, fh, c.seed, true);
+  }
+  if (lowAt(E)) {
+    drawCliffShadow(g, px + s + fw, py + s * 0.08, s * 0.16, s, false);
+    drawRockFace(g, px + s, py, fw, s, c.seed + 0.2, false);
+  }
+  const rim = (x0, y0, x1, y1, nx, ny) => drawRim(g, x0, y0, x1, y1, nx, ny, s);
+  if (lowAt(N)) rim(px, py, px + s, py, 0, -1);
+  if (lowAt(W)) rim(px, py, px, py + s, -1, 0);
+}
+
+// Sharp edge where the high ground drops: dark line outside, light lip inside (n = outwards)
+function drawRim(g, x0, y0, x1, y1, nx, ny, s) {
+  const k = Math.max(1, s * 0.028);
+  g.lineCap = 'butt';
+  g.strokeStyle = 'rgba(70,55,35,.6)'; g.lineWidth = k;
+  g.beginPath(); g.moveTo(x0 + nx * k / 2, y0 + ny * k / 2); g.lineTo(x1 + nx * k / 2, y1 + ny * k / 2); g.stroke();
+  g.strokeStyle = theme().snow ? 'rgba(255,255,255,.95)' : 'rgba(255,255,225,.6)'; g.lineWidth = k;
+  g.beginPath(); g.moveTo(x0 - nx * k / 2, y0 - ny * k / 2); g.lineTo(x1 - nx * k / 2, y1 - ny * k / 2); g.stroke();
+}
+
+// Shadow thrown by a rock face onto the low ground (down = below a south face, else right of an east face)
+function drawCliffShadow(g, x, y, w, h, down) {
+  const sg = down ? g.createLinearGradient(0, y, 0, y + h) : g.createLinearGradient(x, 0, x + w, 0);
+  sg.addColorStop(0, 'rgba(0,0,0,.3)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sg; g.fillRect(x, y, w, h);
+}
+
+// A strip of layered rock: `down` = the south face (lit), otherwise the east face (in shade)
+function drawRockFace(g, x, y, w, h, seed, down) {
+  const r = rng(seed + 0.61);
+  const gr = down ? g.createLinearGradient(0, y, 0, y + h) : g.createLinearGradient(x, 0, x + w, 0);
+  if (down) { gr.addColorStop(0, '#d6c4a2'); gr.addColorStop(0.6, '#a99475'); gr.addColorStop(1, '#7c6a53'); }
+  else { gr.addColorStop(0, '#a08c70'); gr.addColorStop(1, '#6a5a46'); }
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  const t = Math.max(1, Math.min(w, h) * 0.06);
+  g.strokeStyle = 'rgba(70,52,35,.4)'; g.lineWidth = t;
+  g.beginPath();
+  if (down) {
+    for (let k = 1; k < 3; k++) { const yy = y + h * k / 3 + (r() - 0.5) * h * 0.1; g.moveTo(x, yy); g.lineTo(x + w, yy + (r() - 0.5) * h * 0.15); }
+    for (let k = 0; k < Math.round(w / h * 1.5); k++) { const xx = x + r() * w; g.moveTo(xx, y + h * 0.2); g.lineTo(xx + (r() - 0.5) * h * 0.4, y + h * 0.95); }
+  } else {
+    for (let k = 1; k < 3; k++) { const xx = x + w * k / 3; g.moveTo(xx, y); g.lineTo(xx, y + h); }
+    for (let k = 0; k < Math.round(h / w * 0.8); k++) { const yy = y + r() * h; g.moveTo(x + w * 0.1, yy); g.lineTo(x + w * 0.9, yy + (r() - 0.5) * w * 0.6); }
+  }
+  g.stroke();
+  // grass (or snow) hanging over the top edge
+  g.fillStyle = theme().snow ? 'rgba(255,255,255,.95)' : 'rgba(85,135,45,.6)';
+  if (down) g.fillRect(x, y, w, Math.max(1, h * 0.1)); else g.fillRect(x, y, Math.max(1, w * 0.18), h);
+}
+
+// Ramp: a grassy slope with fixed track that climbs towards `up`. Seen from the south, its side
+// shows a rock face that grows from nothing at the foot to the plateau's full face at the top.
+// cliff(side) tells whether the ground beside the ramp on that side is low (so the face shows).
+// sign = show the weight limit at the foot.
+function drawRampAt(g, px, py, s, up, sign, cliff = () => true) {
+  const th = theme();
+  // the slope: shaded in the dip at the foot, light like the high ground at the top
+  const fx = px + s / 2 - DX[up] * s / 2, fy = py + s / 2 - DY[up] * s / 2;
+  const tx = px + s / 2 + DX[up] * s / 2, ty = py + s / 2 + DY[up] * s / 2;
+  const sl = g.createLinearGradient(fx, fy, tx, ty);
+  sl.addColorStop(0, 'rgba(50,40,20,.25)'); sl.addColorStop(1, 'rgba(50,40,20,0)');
+  g.fillStyle = sl; g.fillRect(px, py, s, s);
+  const hi = g.createLinearGradient(fx, fy, tx, ty);
+  hi.addColorStop(0, 'rgba(255,255,255,0)'); hi.addColorStop(1, th.high);
+  g.fillStyle = hi; g.fillRect(px, py, s, s);
+  // the side face: south side for an east-west ramp, east side for a north-south ramp
+  const horiz = up === E || up === W, face = horiz ? S : E;
+  if (cliff(face)) {
+    const fh = s * (horiz ? CLIFF_S : CLIFF_E);
+    const topX = up === E ? px + s : px, topY = up === S ? py + s : py;
+    g.save();
+    g.beginPath();
+    if (horiz) { g.moveTo(px + s - topX + px, py + s); g.lineTo(topX, py + s); g.lineTo(topX, py + s + fh); }
+    else { g.moveTo(px + s, py + s - topY + py); g.lineTo(px + s, topY); g.lineTo(px + s + fh, topY); }
+    g.closePath();
+    g.clip();
+    if (horiz) { drawCliffShadow(g, px, py + s + fh * 0.4, s, s * 0.22, true); drawRockFace(g, px, py + s, s, fh, 0.5, true); }
+    else { drawCliffShadow(g, px + s + fh * 0.4, py, s * 0.16, s, false); drawRockFace(g, px + s, py, fh, s, 0.5, false); }
+    g.restore();
+  }
+  // side banks of the embankment: nothing at the foot, widest at the top; the bank facing the
+  // light (north or west) is light, the other one in shade. A rim where it stands above the ground.
+  for (const side of horiz ? [N, S] : [W, E]) {
+    if (!cliff(side)) continue;
+    const x0 = side === E ? px + s : px, y0 = side === S ? py + s : py;
+    const x1 = horiz ? x0 + s : x0, y1 = horiz ? y0 : y0 + s;
+    const bw = s * 0.17, ix = -DX[side] * bw, iy = -DY[side] * bw;  // inwards
+    const [bx, by] = up === E || up === S ? [x1, y1] : [x0, y0];      // the top end of this edge
+    const [ax, ay] = up === E || up === S ? [x0, y0] : [x1, y1];      // the foot end
+    g.fillStyle = side === N || side === W ? 'rgba(255,255,225,.4)' : 'rgba(60,45,25,.28)';
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(bx + ix, by + iy); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(80,60,35,.45)'; g.lineWidth = Math.max(1, s * 0.016);
+    g.beginPath();
+    for (let k = 1; k <= 4; k++) {
+      const t = k / 4.6, hx = ax + (bx - ax) * t, hy = ay + (by - ay) * t;
+      g.moveTo(hx, hy); g.lineTo(hx + ix * t * 0.8, hy + iy * t * 0.8);
+    }
+    g.stroke();
+    drawRim(g, x0, y0, x1, y1, DX[side], DY[side], s);
+  }
+  drawTrack(g, [[up, opp(up)]], px, py, s, STYLES.fixed);
+  if (sign) {
+    // upright sign at the foot of the ramp, on its left side when climbing
+    const a = Math.atan2(DY[up], DX[up]), lx = -0.3, ly = -0.3;
+    const x = px + s / 2 + (lx * Math.cos(a) - ly * Math.sin(a)) * s, y = py + s / 2 + (lx * Math.sin(a) + ly * Math.cos(a)) * s;
+    drawLimitSign(g, x, y, s * 0.14, CLIMB_MAX);
   }
 }
 
@@ -2344,10 +2522,10 @@ function leanAt(d) {
 const crashed = () => run && run.ended && run.result === 'crash' && !run.soft && run.reason !== 'bridge';
 
 // k = 0 for the locomotive, 1, 2, ... for the wagons behind it
-function drawCar(d, kind, pal, loaded, k) {
+function drawCar(d, kind, pal, loaded, k, spin = 0) {
   const p = poseAt(d);
   if (p.hidden) return;
-  const fx = { roll: d, lean: leanAt(d), tip: 0, tipSide: 1 };
+  const fx = { roll: d + spin, lean: leanAt(d), tip: 0, tipSide: 1 };
   let ang = p.ang;
   if (crashed()) {
     const t = Math.max(0, Math.min(1, (run.endT - 0.05 - k * 0.08) / 0.4));
@@ -2359,8 +2537,17 @@ function drawCar(d, kind, pal, loaded, k) {
   drawCarAt(ctx, p.x * CS, p.y * CS, ang, CS, kind, pal, loaded, fx);
 }
 
+// Too heavy for a hill: the wheels slip for a moment, then the train rolls back down
+const stalled = () => run && run.ended && run.reason === 'hill';
+function rollBack() {
+  if (!stalled()) return { back: 0, spin: 0 };
+  const t = Math.max(0, Math.min(1, (run.endT - 0.45) / 0.8));
+  return { back: 0.55 * t * t * (3 - 2 * t), spin: Math.min(run.endT, 0.45) * 4 };
+}
+
 function drawTrain() {
-  const d = run ? run.dist : 0;
+  const rb = rollBack();
+  const d = (run ? run.dist : 0) - rb.back;
   const idle = !run;
   if (idle) {
     // Waiting at the start station
@@ -2372,11 +2559,11 @@ function drawTrain() {
   const squeeze = crashed() ? Math.min(1, run.endT / 0.4) * 0.12 : 0;
   // Wagons are filled from the locomotive backwards
   const load = currentLoad();
-  for (let k = train.wagons; k >= 1; k--) drawCar(d - CAR_GAP * k * (1 - squeeze), 'wagon', wagonPalette(k), k <= load, k);
+  for (let k = train.wagons; k >= 1; k--) drawCar(d - CAR_GAP * k * (1 - squeeze), 'wagon', wagonPalette(k), k <= load, k, rb.spin);
   // After a bridge collapse the locomotive sinks
   const sinking = run && run.ended && run.reason === 'bridge';
   if (sinking) ctx.globalAlpha = Math.max(0, 1 - run.endT / 0.7);
-  drawCar(d, 'loco', equipped('loco').c, false, 0);
+  drawCar(d, 'loco', equipped('loco').c, false, 0, rb.spin);
   ctx.restore();
   const pose = poseAt(d);
   badgePose = { x: pose.x, y: pose.y, hidden: pose.hidden || sinking };
@@ -2521,6 +2708,7 @@ function draw() {
     if (p && collapsed) drawDebris(px, py, p.type);
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
     if (c.cargo) drawCargo(c, px, py);
+    if (c.ramp) drawRampAt(ctx, px, py, s, c.rampUp ?? N, showWeight, (side) => lowBeside(c, side));
     if (c.gate) drawGate(c, px, py);
     if (c.lever) drawLever(c, px, py);
     if (c.station) drawStation(c, px, py);

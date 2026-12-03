@@ -22,6 +22,7 @@ const WEIGHTS = { attempt: 1, trap: 4, early: 5, odd: 3, pressure: 5 };
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 const DIRS = { N: 0, E: 1, S: 2, W: 3 };
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
+const CLIMB_MAX = 4;
 const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
   '1': ['curve', 0], '2': ['curve', 1], '3': ['curve', 2], '4': ['curve', 3] };
 
@@ -57,6 +58,11 @@ function parse(L) {
     G.gates.set(g.at[1] * W + g.at[0], { k, ns: g.axis === 'NS' });
     G.levers.set(g.lever[1] * W + g.lever[0], { k, ns: g.leverAxis === 'NS' });
   });
+  // High ground and ramps (a ramp is low at its foot and high at its top)
+  G.ramps = new Map();
+  for (const r of L.ramps || []) G.ramps.set(r.at[1] * W + r.at[0], DIRS[r.up]);
+  G.edgeH = (i, side) => (G.ramps.has(i) ? (side === G.ramps.get(i) ? 1 : 0) :
+    L.high && L.high[Math.floor(i / W)][i % W] === '^' ? 1 : 0);
   G.train = { wagons: 2, load: 0, ...(L.train || {}) };
   G.deliver = L.deliver || 0;
   G.gs = DIRS[L.goal];
@@ -79,10 +85,13 @@ function distMap(G, target, land = false, closed = 0) {
     !(G.gates.has(i) && (closed & (1 << G.gates.get(i).k)));
   while (q.length) {
     const i = q.shift(), x = i % G.W, y = Math.floor(i / G.W);
+    // a person sees the cliffs: only same-height edges, and ramps only along their slope
+    const along = (k, s) => !G.ramps.has(k) || G.ramps.get(k) % 2 === s % 2;
     const next = [];
     for (let s = 0; s < 4; s++) {
-      const nx = x + DX[s], ny = y + DY[s];
-      if (nx >= 0 && ny >= 0 && nx < G.W && ny < G.H) next.push(ny * G.W + nx);
+      const nx = x + DX[s], ny = y + DY[s], j = ny * G.W + nx;
+      if (nx < 0 || ny < 0 || nx >= G.W || ny >= G.H) continue;
+      if (G.edgeH(i, s) === G.edgeH(j, (s + 2) % 4) && along(i, s) && along(j, s)) next.push(j);
     }
     if (G.portals.has(i)) { const [tx, ty] = G.portals.get(i).to; next.push(ty * G.W + tx); }
     for (const j of next) if (d[j] === Infinity && passable(j)) { d[j] = d[i] + 1; q.push(j); }
@@ -108,6 +117,7 @@ function advance(G, st, onStep = null) {
     const nx = st.x + DX[st.dir], ny = st.y + DY[st.dir], entry = (st.dir + 2) % 4;
     if (nx < 0 || ny < 0 || nx >= G.W || ny >= G.H) return { type: 'fail', reason: 'offmap' };
     const i = ny * G.W + nx, c = G.cells[i];
+    if (G.edgeH(st.y * G.W + st.x, st.dir) !== G.edgeH(i, entry)) return { type: 'fail', reason: 'cliff' };
     if (c.ch === 'B') {
       if (entry !== G.gs) return { type: 'fail', reason: 'wrongside' };
       if (st.got.size < G.coins.length || st.load < G.deliver) return { type: 'fail', reason: 'early' };
@@ -146,6 +156,13 @@ function advance(G, st, onStep = null) {
       if ((entry % 2 === 0) !== g.ns) return { type: 'fail', reason: 'mismatch' };
       st.open |= 1 << g.k;
       step(nx, ny, (entry + 2) % 4, { lever: true });
+      continue;
+    }
+    if (c.ch === 'R') {
+      const up = G.ramps.get(i);
+      if (entry % 2 !== up % 2) return { type: 'fail', reason: 'mismatch' };
+      if (entry === (up + 2) % 4 && weight(G, st) > CLIMB_MAX) return { type: 'fail', reason: 'hill' };
+      step(nx, ny, (entry + 2) % 4, {});
       continue;
     }
     if (c.ch === 'L') {
@@ -215,6 +232,12 @@ function objectives(G, st) {
   if (st.load < G.deliver) { open += G.deliver - st.load; cells.push(...stations(1)); }
   const bridges = Object.keys(BRIDGE_MAX).filter((b) => st.left[b] > 0);
   if (bridges.length && weight(G, st) > Math.max(...bridges.map((b) => BRIDGE_MAX[b])) && stations(-1).length) {
+    open += 1; cells.push(...stations(-1));
+  }
+  // Ramp signs: a train too heavy to climb, with a target up on the high ground, needs to unload
+  const head = st.y * G.W + st.x;
+  if (G.ramps.size && weight(G, st) > CLIMB_MAX && stations(-1).length &&
+      G.edgeH(head, 0) === 0 && cells.some((t) => G.edgeH(t, 0) === 1)) {
     open += 1; cells.push(...stations(-1));
   }
   // The player sees a closed gate and its lever in the same colour and plans to pull the
@@ -434,6 +457,7 @@ function oddMoves(G, placed) {
   for (const i of G.switches.keys()) if (!used(i)) decoy++;
   for (const i of G.cargo.keys()) if (!used(i)) decoy++;
   for (const i of G.gates.keys()) if (!used(i)) decoy++;
+  for (const i of G.ramps.keys()) if (!used(i)) decoy++;
   return { away, crossing, switchCount, entry, coinOrder, locked, decoy, cargo, tunnels };
 }
 

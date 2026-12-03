@@ -3,7 +3,9 @@
 // Rules mirrored from js/game.js: bridges only on water (and only bridges on water),
 // `deliver: n` = the train must reach the goal carrying at least n crates,
 // a bridge collapses under a train heavier than its max, load stations change the load,
-// a gate (G) is closed until the train has passed its lever (K), then it stays open.
+// a gate (G) is closed until the train has passed its lever (K), then it stays open,
+// high ground (`high`) is reached only by ramps (R); a train heavier than CLIMB_MAX cannot go up
+// a ramp (going down is always fine), and crossing any other edge between high and low crashes.
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
 const MAIN = require.main === module;
@@ -18,6 +20,7 @@ const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
 
 // Bridges are straight pieces; the value is the heaviest train they carry.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
+const CLIMB_MAX = 4;
 const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge'];
 
 function conns(p) {
@@ -74,7 +77,24 @@ function solve(L, inv, nodeLimit = 3e7) {
     if (L.map[cg.at[1]][cg.at[0]] !== 'L') throw new Error(`${L.name}: cargo config at ${cg.at} is not on an L cell`);
     cargo.set(i, { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
   }
+  // High ground and ramps. A ramp is low at its foot and high at its top.
+  const ramps = new Map(); // cell index -> up direction
+  if (L.high && (L.high.length !== H || L.high.some((r) => r.length !== W || !/^[.^]+$/.test(r)))) throw new Error(`${L.name}: high must match the map size and use only . and ^`);
+  const isHigh = (x, y) => !!(L.high && L.high[y][x] === '^');
+  for (const r of L.ramps || []) {
+    const [x, y] = r.at, up = DIRS[r.up];
+    if (L.map[y][x] !== 'R' || up === undefined) throw new Error(`${L.name}: bad ramp config ${JSON.stringify(r)}`);
+    const tx = x + DX[up], ty = y + DY[up], fx = x - DX[up], fy = y - DY[up];
+    const inside = (a, b) => a >= 0 && b >= 0 && a < W && b < H;
+    if (!inside(tx, ty) || !inside(fx, fy) || !isHigh(tx, ty) || isHigh(fx, fy) || L.map[ty][tx] === 'R' || L.map[fy][fx] === 'R' || isHigh(x, y)) {
+      throw new Error(`${L.name}: ramp at ${r.at} must go from low ground up to high ground`);
+    }
+    ramps.set(y * W + x, up);
+  }
+  const climbMax = L._climbMax || CLIMB_MAX;
+  const edgeH = (i, side) => (ramps.has(i) ? (side === ramps.get(i) ? 1 : 0) : isHigh(i % W, Math.floor(i / W)) ? 1 : 0);
   for (let i = 0; i < cells.length; i++) {
+    if (cells[i].ch === 'R' && !ramps.has(i)) throw new Error(`${L.name}: ramp without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'O' && !portals.has(i)) throw new Error(`${L.name}: tunnel cell without pair at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'Y' && !switches.has(i)) throw new Error(`${L.name}: switch cell without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'L' && !cargo.has(i)) throw new Error(`${L.name}: load station without config at ${i % W},${Math.floor(i / W)}`);
@@ -99,6 +119,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     const nx = x + DX[dir], ny = y + DY[dir], entry = (dir + 2) % 4;
     if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
     const i = ny * W + nx, c = cells[i];
+    if (edgeH(y * W + x, dir) !== edgeH(i, entry)) return; // off a cliff or into one
     if (c.ch === 'B') {
       if (entry !== gs) return;
       if (load < deliver) return; // must arrive with enough crates
@@ -153,6 +174,13 @@ function solve(L, inv, nodeLimit = 3e7) {
         open |= 1 << g.k;
         rec(nx, ny, (entry + 2) % 4, got, used, seen);
         open = before;
+        return;
+      }
+      if (c.ch === 'R') {
+        const up = ramps.get(i);
+        if (entry % 2 !== up % 2) return;
+        if (entry === (up + 2) % 4 && weight() > climbMax) return; // too heavy to climb
+        rec(nx, ny, (entry + 2) % 4, got, used, seen);
         return;
       }
       if (c.ch === 'L') {
@@ -246,6 +274,11 @@ LEVELS.forEach((L, k) => {
     }).join('')) };
     const r4 = solve(flat, L.inv, 5e6);
     extra += ` | without load changes: ${r4.anyMin === null ? 'unsolvable' : r4.maxCoins + ' coins'}`;
+  }
+  if (L.ramps) {
+    // Diagnostics: does the climb limit matter? Without it, does the level get more solutions?
+    const r6 = solve({ ...L, _climbMax: 99 }, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions}, no climb limit: ${r6.anyMin === null ? 'unsolvable' : r6.maxCoins + ' coins, ' + r6.solutions + ' solutions'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

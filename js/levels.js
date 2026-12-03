@@ -26,6 +26,11 @@
 // gates:    [{ at: [x, y], axis: 'EW' | 'NS', lever: [x, y], leverAxis: 'EW' | 'NS' }] the gate is closed (a train
 //           that reaches it crashes) until the train has passed its lever; then it stays open. Both are straight
 //           fixed track the train can pass both ways; a gate and its lever share a colour.
+// high:     ['..^^..', ...] same size as the map: '^' = high ground, '.' = low ground (missing = all low).
+//           The train can never drive straight between high and low ground (it crashes), only by a ramp.
+// ramps:    [{ at: [x, y], up: 'N' | 'E' | 'S' | 'W' }] on an R cell (low itself): fixed straight track that
+//           climbs towards `up`, where the next cell must be high and the cell behind it low. Going up, the
+//           train may weigh at most 4 (CLIMB_MAX) or it stalls and rolls back; going down is always fine.
 const LEVELS = [
   // ---------- Basics ----------
   {
@@ -440,6 +445,30 @@ const LEVELS = [
     inv: { straight: 4, curve: 8, woodBridge: 1 },
   },
   {
+    id: 'uppfor-backen',
+    name: 'Uppför backen',
+    tip: 'Högland ligger högre upp, och dit kommer tåget bara i en backe. Tåget väger 5, men loket orkar bara dra 4 uppför!',
+    map: [
+      'A.c.R..',
+      '......B',
+      '...L...',
+      '....R.c',
+      '.......',
+    ],
+    high: [
+      '.....^^',
+      '.....^^',
+      '.....^^',
+      '.....^^',
+      '.......',
+    ],
+    start: 'E', goal: 'S',
+    train: { wagons: 2, load: 2 },
+    ramps: [{ at: [4, 0], up: 'E' }, { at: [4, 3], up: 'E' }],
+    cargo: [{ at: [3, 2], axis: 'NS', kind: 'unload' }],
+    inv: { straight: 5, curve: 3 },
+  },
+  {
     id: 'tunnelfrakt',
     name: 'Tunnelfrakt',
     tip: 'Med en låda är tåget för tungt för träbron. Kanske kan tunneln hjälpa till på vägen tillbaka?',
@@ -515,6 +544,33 @@ const LEVELS = [
     inv: { straight: 7, curve: 10, woodBridge: 1 },
   },
   {
+    id: 'over-hoglandet',
+    name: 'Över höglandet',
+    tip: 'Tåget har tre vagnar och väger redan 4. Uppför orkar loket inte en enda låda till, men nerför går det bra med hur mycket som helst.',
+    map: [
+      '......c..',
+      '...cL....',
+      '.......R.',
+      '..L.R....',
+      'A.#......',
+      '....#...B',
+    ],
+    high: [
+      '..^^^^^..',
+      '..^^^^^..',
+      '..^^^^^..',
+      '.........',
+      '.........',
+      '.........',
+    ],
+    start: 'E', goal: 'N',
+    train: { wagons: 3, load: 0 },
+    deliver: 1,
+    ramps: [{ at: [4, 3], up: 'N' }, { at: [7, 2], up: 'W' }],
+    cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [2, 3], axis: 'EW', kind: 'load' }],
+    inv: { straight: 4, curve: 13 },
+  },
+  {
     id: 'smala-stallet',
     name: 'Smala stället',
     tip: 'Det tunga tåget behöver stålbroar, och du har bara två. Leta efter smala ställen i sjön.',
@@ -547,6 +603,33 @@ const LEVELS = [
     deliver: 2,
     cargo: [{ at: [2, 1], axis: 'NS', kind: 'unload' }, { at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
     inv: { straight: 11, curve: 12, woodBridge: 2, steelBridge: 2 },
+  },
+  {
+    id: 'bergsfrakt',
+    name: 'Bergsfrakt',
+    tip: 'Kom ihåg: uppför orkar loket dra högst 4, men nerför går det bra hur tungt som helst.',
+    map: [
+      'A.....c..',
+      '..R.L..R.',
+      '.........',
+      '.L.......',
+      '.c.......',
+      '........B',
+    ],
+    high: [
+      '...^^^^..',
+      '...^^^^..',
+      '...^^^^..',
+      '.........',
+      '.........',
+      '.........',
+    ],
+    start: 'S', goal: 'N',
+    train: { wagons: 3, load: 0 },
+    deliver: 1,
+    ramps: [{ at: [2, 1], up: 'E' }, { at: [7, 1], up: 'W' }],
+    cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [1, 3], axis: 'NS', kind: 'load' }],
+    inv: { straight: 9, curve: 10 },
   },
   {
     id: 'mastarfrakten',

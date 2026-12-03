@@ -1,12 +1,12 @@
 # Status and next steps
 
-Last updated 2026-12-02. Read this first in a new session.
+Last updated 2026-12-03. Read this first in a new session.
 Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
 ## Done
 - **Mobile**: phone layout, touch controls (tap = place/rotate, hold = remove, tap the
   selected piece button = rotate before placing).
-- **Links**: `?alla` opens every level (not saved); `?level=39` or `?level=labyrinten`
+- **Links**: `?alla` opens every level (not saved); `?level=42` or `?level=labyrinten`
   opens one level directly, even if locked (ids never shift when levels are reordered).
 - **Bridges, train weight, loading/unloading** (former build 1): wooden (max 3) and steel
   (max 6) bridges, water takes only bridges; train weight = 1 + wagons + load; bridge
@@ -15,11 +15,23 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   spent; loco/wagon/smoke colours and autumn/winter themes. Prices are no longer tied to the
   number of coins; the shop will be remade later.
 - **Gates and levers**: a gate (`G`) is closed until the train has passed its lever (`K`).
+- **Hills** (2026-12-03): a level's `high` layer marks high ground (a plateau with rock faces
+  on its south and east sides). The train gets up and down only by a ramp (`R`, configured in
+  `ramps`); driving straight off or into the high ground crashes. Going up, the train may weigh
+  at most 4 (`CLIMB_MAX`), otherwise it slows down, stops, its wheels slip and it rolls back
+  (soft failure, "För tungt!"). Going down any weight is fine; the train is slower uphill and
+  faster downhill. The ramp shows the weight sign only where weight matters. Solver, human
+  tester (`edgeH`, unused ramps count as decoys) and editor know the rules; the verifier also
+  reports how many solutions there would be without the climb limit.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). Group boundaries are found by id (`GROUP_START`
   in `js/game.js`).
-- **41 levels in four groups**, ordered by difficulty within each group:
-  Basics 1–12, Expert 13–20, Godståg 21–33, Mästare 34–41.
+- **44 levels in four groups**, ordered by difficulty within each group:
+  Basics 1–12, Expert 13–20, Godståg 21–36, Mästare 37–44.
+  Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
+  27 Uppför backen (3.95), 32 Över höglandet (5.94), 35 Bergsfrakt (7.43). Each has one
+  solution, and the climb limit is needed (without it there are more solutions, or the
+  unload station is not needed). The human tester gives up on 32 and 35.
 - **Graphics** (2026-12-03, all in `js/game.js`, decoration only): tunnels seen from above;
   train wheels and side rods turn, the train leans in curves, steam when it starts and stops;
   stations with a house, two platforms, people, lamp and flag (people cheer and the bunting
@@ -62,6 +74,10 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
 - **Sound** (2026-12-03): wheel clatter at each new piece of track, steam chuffs and hiss, a
   three-note steam whistle, clapping and cheering at the goal, cracking (wood) or groaning
   (steel) bridges with splash and bubbles, a heavier crash. All generated in `Sound`.
+- **Hills in the editor** (2026-12-03): Högland (tap or drag; the first cell decides raise or
+  lower; it never removes what stands on a cell) and Backe (only next to high ground with low
+  ground behind it; tap again turns it to the next direction that works). A ramp that no longer
+  leads up stops the test with an explanation. Share links carry `hi` and `rp` only when used.
 - **Share right away** (2026-12-03): after a test with all coins, "🔗 Spara och dela" saves and
   opens the share box; the win box on an own level has "🔗 Dela".
 - **Next for the editor**: playtest with a child; undo; maybe a "Tom karta" button.
@@ -76,15 +92,16 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 39 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 40 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 41 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
+| 42 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 43 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 44 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 
 ## Next steps
-1. **Playtest Ödemarken** (level 41) and add the rating to `docs/human-tester.md`.
+1. **Playtest Ödemarken** (level 44) and the hill levels (27, 32, 35), and add the ratings to
+   `docs/human-tester.md`.
    Do not reveal how a new level is built (decoys, traps, solution) before it is played.
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt
    into the solution. The player's own description of what is hard: a wrong choice that is

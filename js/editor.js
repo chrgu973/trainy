@@ -16,10 +16,10 @@
 
 const MY_KEY = 'tagbanan-egna-v1';
 const ED_MIN = { cols: 4, rows: 3 }, ED_MAX = { cols: 12, rows: 9 };
-const MAX_TUNNELS = 4, MAX_SWITCHES = 6, MAX_CARGO = 6, MAX_GATES = 4, MAX_WAGONS = 4;
+const MAX_TUNNELS = 4, MAX_SWITCHES = 6, MAX_CARGO = 6, MAX_GATES = 4, MAX_WAGONS = 4, MAX_RAMPS = 6;
 const SIDES = ['N', 'E', 'S', 'W'];
 const TRACK_CYCLE = ['-', '|', '1', '2', '3', '4', '+']; // locked track shapes, in tap order
-const ED_CHARS = /^[.#T~cABOYLGK\-|+1234]+$/;
+const ED_CHARS = /^[.#T~cABOYLGKR\-|+1234]+$/;
 // Switch shapes in tap order: for each stem (the side a train comes in from to be sent on),
 // straight on + left, straight on + right, left + right, each both ways round
 // (a = the branch the train takes first).
@@ -38,6 +38,8 @@ const ED_TOOLS = [
   { id: 'rock', name: 'Sten', hint: 'Stenar stoppar tåget. Dra för att rita flera.' },
   { id: 'tree', name: 'Träd', hint: 'Träd stoppar tåget. Dra för att rita flera.' },
   { id: 'water', name: 'Vatten', hint: 'På vatten kan man bara bygga broar.' },
+  { id: 'high', name: 'Högland', hint: 'Högland ligger högre upp. Tåget kommer bara upp och ner i en backe. Dra för att rita, tryck igen för att ta bort.' },
+  { id: 'ramp', name: 'Backe', hint: `En backe leder från lågt land upp på högland. Ett tåg som väger mer än ${CLIMB_MAX} orkar inte uppför. Tryck igen för att vrida.` },
   { id: 'coin', name: 'Mynt', hint: 'Tryck på ett mynt igen för att ta bort det.' },
   { id: 'start', name: 'Start', hint: 'Tåget startar här. Tryck på starten igen för att vrida den.' },
   { id: 'goal', name: 'Mål', hint: 'Pilen visar varifrån tåget ska komma. Tryck igen för att vrida.' },
@@ -70,6 +72,8 @@ function normLevel(lv) {
   lv.switches = lv.switches || [];
   lv.cargo = lv.cargo || [];
   lv.gates = lv.gates || [];
+  lv.high = lv.high || null;     // rows of '.' (low) and '^' (high), or null when all is low
+  lv.ramps = lv.ramps || [];
   lv.train = { wagons: 2, load: 0, ...(lv.train || {}) };
   lv.deliver = lv.deliver || 0;
   return lv;
@@ -81,7 +85,8 @@ function saveMyLevels() {
 // ---------- Level definitions for the game ----------
 // While editing: half-built tunnels included, no pieces.
 const editDef = (lv) => ({ id: lv.id, name: lv.name, map: lv.map, start: lv.start, goal: lv.goal, tunnels: lv.tunnels,
-  switches: lv.switches, cargo: lv.cargo, gates: lv.gates, train: lv.train, deliver: lv.deliver, inv: {} });
+  switches: lv.switches, cargo: lv.cargo, gates: lv.gates, train: lv.train, deliver: lv.deliver,
+  high: lv.high, ramps: lv.ramps, inv: {} });
 const playDef = (lv, inv) => ({ ...editDef(lv), tunnels: lv.tunnels.filter((t) => t.length === 2), inv });
 
 const chAt = (lv, x, y) => lv.map[y][x];
@@ -91,6 +96,21 @@ function setCh(lv, x, y, ch) {
   lv.map[y] = row.slice(0, x) + ch + row.slice(x + 1);
 }
 const isAt = (p, x, y) => p && p[0] === x && p[1] === y;
+const isHighAt = (lv, x, y) => !!(lv.high && lv.high[y][x] === '^');
+function setHigh(lv, x, y, on) {
+  if (!lv.high) lv.high = lv.map.map((row) => '.'.repeat(row.length));
+  const row = lv.high[y];
+  lv.high[y] = row.slice(0, x) + (on ? '^' : '.') + row.slice(x + 1);
+  if (!lv.high.some((r) => r.includes('^'))) lv.high = null;
+}
+// Directions a ramp on this cell can climb: high ground above it, low ground at its foot
+function rampUps(lv, x, y) {
+  return SIDES.filter((d) => {
+    const tx = x + DX[DIR[d]], ty = y + DY[DIR[d]], fx = x - DX[DIR[d]], fy = y - DY[DIR[d]];
+    return inMap(lv, tx, ty) && inMap(lv, fx, fy) && isHighAt(lv, tx, ty) && !isHighAt(lv, fx, fy) &&
+      chAt(lv, tx, ty) !== 'R' && chAt(lv, fx, fy) !== 'R';
+  });
+}
 const findCh = (lv, ch) => {
   for (let y = 0; y < lv.map.length; y++) { const x = lv.map[y].indexOf(ch); if (x >= 0) return [x, y]; }
   return null;
@@ -126,7 +146,7 @@ function newDraft() {
 const copyLevel = (lv) => JSON.parse(JSON.stringify(lv));
 // The puzzle itself (what a player solves): a change here makes old stars meaningless
 const puzzleKey = (lv) => JSON.stringify([lv.map, lv.start, lv.goal, lv.tunnels, lv.inv,
-  lv.switches, lv.cargo, lv.gates, lv.train, lv.deliver]);
+  lv.switches, lv.cargo, lv.gates, lv.train, lv.deliver, lv.high, lv.ramps]);
 
 // Put the tested working copy into "Mina banor" (replacing the old version).
 // share = go straight on to the share box instead of the "Sparad!" message.
@@ -191,6 +211,7 @@ function clearCell(lv, x, y) {
     lv.gates = lv.gates.filter((gg) => gg !== g);
   }
   if (ch === 'K') for (const g of lv.gates) if (isAt(g.lever, x, y)) g.lever = null;
+  if (ch === 'R') lv.ramps = lv.ramps.filter((r) => !isAt(r.at, x, y));
   setCh(lv, x, y, '.');
 }
 
@@ -217,6 +238,16 @@ function paint(c, drag) {
   if (tool === 'coin') {
     if (ch === 'c') { if (drag) return false; setCh(lv, x, y, '.'); return true; }
     clearCell(lv, x, y); setCh(lv, x, y, 'c');
+    return true;
+  }
+  if (tool === 'high') {
+    // the first cell decides: dragging from low ground raises, from high ground lowers
+    if (ch === 'R') return false;
+    const now = isHighAt(lv, x, y);
+    if (!drag && edDrag) edDrag.high = !now;
+    const want = edDrag ? edDrag.high : !now;
+    if (now === want) return false;
+    setHigh(lv, x, y, want);
     return true;
   }
   if (drag) return false;
@@ -282,6 +313,24 @@ function paint(c, drag) {
     if (full(lv.cargo.length, MAX_CARGO, 'lastplatser')) return false;
     clearCell(lv, x, y); setCh(lv, x, y, 'L');
     lv.cargo.push({ at: [x, y], axis: 'EW', kind: 'load' });
+    return true;
+  }
+  if (tool === 'ramp') {
+    const ups = rampUps(lv, x, y), r = lv.ramps.find((rr) => isAt(rr.at, x, y));
+    if (!ups.length) {
+      flashError(c);
+      edHint('En backe måste ligga precis bredvid högland, med lågt land på andra sidan. Rita högland först.');
+      return false;
+    }
+    if (r) {
+      const next = ups[(ups.indexOf(r.up) + 1) % ups.length];
+      if (next === r.up) return false;
+      r.up = next;
+      return true;
+    }
+    if (full(lv.ramps.length, MAX_RAMPS, 'backar')) return false;
+    clearCell(lv, x, y); setHigh(lv, x, y, false); setCh(lv, x, y, 'R');
+    lv.ramps.push({ at: [x, y], up: ups[0] });
     return true;
   }
   if (tool === 'gate') {
@@ -360,7 +409,9 @@ function resizeDraft(dc, dr) {
   if (nc < ED_MIN.cols || nc > ED_MAX.cols || nr < ED_MIN.rows || nr > ED_MAX.rows) return;
   // Clear what falls off the edge first (so half tunnels are removed properly)
   for (let y = 0; y < rows0; y++) for (let x = 0; x < cols0; x++) if (x >= nc || y >= nr) clearCell(lv, x, y);
-  lv.map = Array.from({ length: nr }, (_, y) => (y < rows0 ? lv.map[y] : '').padEnd(nc, '.').slice(0, nc));
+  const fit = (rows) => Array.from({ length: nr }, (_, y) => (y < rows0 ? rows[y] : '').padEnd(nc, '.').slice(0, nc));
+  lv.map = fit(lv.map);
+  if (lv.high) { lv.high = fit(lv.high); if (!lv.high.some((r) => r.includes('^'))) lv.high = null; }
   Sound.place();
   edChanged();
 }
@@ -396,6 +447,17 @@ function drawToolIcon(g, id) {
     for (const [x, y] of [[18, 30], [46, 54], [22, 76]]) {
       g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 6, x + 20, y); g.quadraticCurveTo(x + 30, y + 6, x + 40, y); g.stroke();
     }
+  } else if (id === 'high') {
+    g.fillStyle = th.high; g.fillRect(0, 0, s, 56);
+    const sg = g.createLinearGradient(0, 72, 0, 86);
+    sg.addColorStop(0, 'rgba(0,0,0,.24)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sg; g.fillRect(0, 72, s, 14);
+    drawRockFace(g, 0, 56, s, 16, 0.4, true);
+    drawTreeBase(g, 22, -2, 50); drawCanopy(g, 0.2, 22, -2, 50, th);
+  } else if (id === 'ramp') {
+    g.fillStyle = th.high; g.fillRect(0, 0, s, 30);
+    drawRockFace(g, 0, 30, s, 14, 0.4, true);
+    drawRampAt(g, 14, 22, 68, N, false);
   } else if (id === 'coin') {
     g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(52, 56, 26, 26, 0, 0, 7); g.fill();
     const cg = g.createRadialGradient(40, 38, 4, 48, 48, 28);
@@ -509,6 +571,9 @@ function editProblem(lv) {
   if (!openSides(lv, b[0], b[1], [lv.goal]).length) return 'Målets pil kommer från utanför kartan. Tryck på målet för att vrida det.';
   if (lv.tunnels.some((t) => t.length < 2)) return 'En tunnel har bara en öppning. Lägg ut den andra öppningen också.';
   if (lv.gates.some((g) => !g.lever)) return 'En bom saknar sin spak. Välj Bom och tryck där spaken ska stå.';
+  if (lv.ramps.some((r) => !rampUps(lv, r.at[0], r.at[1]).includes(r.up))) {
+    return 'En backe leder inte upp på högland. Tryck på backen för att vrida den, eller rita om höglandet.';
+  }
   return null;
 }
 
@@ -629,7 +694,7 @@ function playMine(lv) {
 
 // ---------- "Mina banor" screen ----------
 const THUMB_COLORS = { '.': '#9ccc65', c: '#9ccc65', '#': '#95a5a6', T: '#2e7d32', '~': '#3f97d8', A: '#e8705f', B: '#5dade2', O: '#8d6e63',
-  Y: '#f1c40f', L: '#b8935c', G: '#e74c3c', K: '#e67e22' };
+  Y: '#f1c40f', L: '#b8935c', G: '#e74c3c', K: '#e67e22', R: '#c2a878' };
 function drawThumb(cv, lv) {
   const g = cv.getContext('2d');
   const H = lv.map.length, W = lv.map[0].length;
@@ -640,6 +705,10 @@ function drawThumb(cv, lv) {
     const ch = lv.map[y][x], px = ox + x * s, py = oy + y * s;
     g.fillStyle = THUMB_COLORS[ch] || '#9ccc65';
     g.fillRect(px, py, s, s);
+    if (isHighAt(lv, x, y)) {
+      g.fillStyle = 'rgba(255,250,200,.35)'; g.fillRect(px, py, s, s);
+      if (y + 1 < H && !isHighAt(lv, x, y + 1)) { g.fillStyle = '#8a7a62'; g.fillRect(px, py + s - Math.max(1, s * 0.15), s, Math.max(1, s * 0.15)); }
+    }
     if (ch === 'c') { g.fillStyle = '#f4d03f'; g.beginPath(); g.arc(px + s / 2, py + s / 2, s * 0.28, 0, 7); g.fill(); }
     if (FIXED[ch]) {
       g.strokeStyle = '#555'; g.lineWidth = Math.max(1, s * 0.15);
@@ -719,6 +788,8 @@ function encodeLevel(lv) {
   if (lv.gates.length) data.gt = lv.gates.map((g) => [...g.at, g.axis, ...g.lever, g.leverAxis]);
   if (lv.train.wagons !== 2 || lv.train.load) data.tr = [lv.train.wagons, lv.train.load];
   if (lv.deliver) data.dl = lv.deliver;
+  if (lv.high) data.hi = lv.high;
+  if (lv.ramps.length) data.rp = lv.ramps.map((r) => [...r.at, r.up]);
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
   bytes.forEach((b) => { bin += String.fromCharCode(b); });
@@ -774,9 +845,9 @@ function checkShared(d) {
   };
   const list = (v, max, len) => (v === undefined ? [] :
     Array.isArray(v) && v.length <= max && v.every((e) => Array.isArray(e) && e.length === len) ? v : null);
-  const sw = list(d.sw, MAX_SWITCHES, 5), cg = list(d.cg, MAX_CARGO, 4), gt = list(d.gt, MAX_GATES, 6);
-  if (!sw || !cg || !gt) return null;
-  const switches = [], cargo = [], gates = [];
+  const sw = list(d.sw, MAX_SWITCHES, 5), cg = list(d.cg, MAX_CARGO, 4), gt = list(d.gt, MAX_GATES, 6), rp = list(d.rp, MAX_RAMPS, 3);
+  if (!sw || !cg || !gt || !rp) return null;
+  const switches = [], cargo = [], gates = [], ramps = [];
   for (const [x, y, stem, a, b] of sw) {
     if (!cellOk(x, y, 'Y') || new Set([stem, a, b]).size !== 3 || ![stem, a, b].every((s) => SIDES.includes(s))) return null;
     switches.push({ at: [x, y], stem, a, b });
@@ -789,6 +860,16 @@ function checkShared(d) {
     if (!cellOk(x, y, 'G') || !cellOk(lx, ly, 'K') || ![axis, leverAxis].every((a) => ['EW', 'NS'].includes(a))) return null;
     gates.push({ at: [x, y], axis, lever: [lx, ly], leverAxis });
   }
+  for (const [x, y, up] of rp) {
+    if (!cellOk(x, y, 'R') || !SIDES.includes(up)) return null;
+    ramps.push({ at: [x, y], up });
+  }
+  let high = null;
+  if (d.hi !== undefined) {
+    if (!Array.isArray(d.hi) || d.hi.length !== H || !d.hi.every((r) => typeof r === 'string' && r.length === W && /^[.^]+$/.test(r))) return null;
+    if (d.hi.some((r) => r.includes('^'))) high = d.hi.slice();
+  }
+  if (count('R') !== ramps.length) return null;
   if (count('Y') !== switches.length || count('L') !== cargo.length || count('G') !== gates.length || count('K') !== gates.length) return null;
   const [wagons, load] = d.tr === undefined ? [2, 0] : Array.isArray(d.tr) ? d.tr : [];
   if (!Number.isInteger(wagons) || wagons < 1 || wagons > MAX_WAGONS || !Number.isInteger(load) || load < 0 || load > wagons) return null;
@@ -796,7 +877,7 @@ function checkShared(d) {
   if (!Number.isInteger(deliver) || deliver < 0 || deliver > wagons) return null;
   const name = (typeof d.n === 'string' ? d.n.trim().slice(0, 24) : '') || 'Kompisens bana';
   const lv = { name, map: map.slice(), start: d.s, goal: d.g, tunnels: tunnels.map((t) => t.map((e) => e.slice())), inv,
-    switches, cargo, gates, train: { wagons, load }, deliver };
+    switches, cargo, gates, train: { wagons, load }, deliver, high, ramps };
   if (editProblem(lv)) return null;
   return lv;
 }
