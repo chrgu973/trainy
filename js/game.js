@@ -161,14 +161,22 @@ function isUnlocked(i) {
 // ---------- Sound (WebAudio, no files needed) ----------
 const Sound = {
   ctx: null,
+  noiseBuf: null,            // two seconds of white noise, shared by all noisy sounds
   init() {
     if (!this.ctx) {
       try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio */ }
     }
+    if (this.ctx && !this.noiseBuf) {
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
   },
+  on() { return save.sound && this.ctx && this.noiseBuf; },
   tone(freq, dur, type = 'sine', vol = 0.15, delay = 0, slideTo = null) {
-    if (!save.sound || !this.ctx) return;
+    if (!this.on()) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type;
@@ -180,32 +188,120 @@ const Sound = {
     o.connect(g).connect(this.ctx.destination);
     o.start(t); o.stop(t + dur + 0.05);
   },
-  noise(dur, vol = 0.2, delay = 0, lowpass = 1200) {
-    if (!save.sound || !this.ctx) return;
-    const t = this.ctx.currentTime + delay;
-    const len = Math.floor(this.ctx.sampleRate * dur);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = lowpass;
-    src.buffer = buf; g.gain.value = vol;
-    src.connect(f).connect(g).connect(this.ctx.destination);
-    src.start(t);
+  // Filtered noise. opts: type (lowpass/highpass/bandpass), to (filter slides to this
+  // frequency), q, attack.
+  noise(dur, vol = 0.2, delay = 0, freq = 1200, opts = {}) {
+    if (!this.on()) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = this.noiseBuf;
+    f.type = opts.type || 'lowpass';
+    f.frequency.setValueAtTime(freq, t);
+    if (opts.to) f.frequency.exponentialRampToValueAtTime(opts.to, t + dur);
+    if (opts.q) f.Q.value = opts.q;
+    const a = Math.min(opts.attack || 0.004, dur / 2);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(c.destination);
+    src.start(t, Math.random() * Math.max(0, 1.9 - dur), dur + 0.05);
   },
   place() { this.tone(520, 0.08, 'triangle', 0.12); },
   rotate() { this.tone(700, 0.06, 'triangle', 0.08); },
   remove() { this.tone(300, 0.1, 'triangle', 0.1, 0, 180); },
   error() { this.tone(140, 0.18, 'square', 0.06); },
   coin() { this.tone(1320, 0.1, 'square', 0.06); this.tone(1760, 0.25, 'square', 0.06, 0.08); },
+  // Steam whistle: a three-note chime that bends up into tune, with a little vibrato and the
+  // breath of the steam. A short blast, then a long one.
   whistle() {
-    this.tone(587, 0.35, 'triangle', 0.12); this.tone(740, 0.35, 'triangle', 0.1);
-    this.tone(587, 0.5, 'triangle', 0.12, 0.42); this.tone(740, 0.5, 'triangle', 0.1, 0.42);
+    if (!this.on()) return;
+    const c = this.ctx;
+    const blast = (delay, dur) => {
+      const t = c.currentTime + delay;
+      const out = c.createGain(), lp = c.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 2400;
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.07, t + 0.06);
+      out.gain.setValueAtTime(0.07, t + dur - 0.1);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      lp.connect(out).connect(c.destination);
+      const vib = c.createOscillator(), vg = c.createGain();
+      vib.frequency.value = 6; vg.gain.value = 3;
+      vib.connect(vg);
+      for (const f of [466, 587, 698]) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f * 0.93, t);
+        o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+        vg.connect(o.frequency);
+        g.gain.value = 0.3;
+        o.connect(g).connect(lp);
+        o.start(t); o.stop(t + dur + 0.05);
+      }
+      vib.start(t); vib.stop(t + dur + 0.05);
+      this.noise(dur, 0.035, delay, 1600, { type: 'bandpass', q: 1.2, attack: 0.05 });
+    };
+    blast(0, 0.3); blast(0.4, 0.8);
   },
-  chug() { this.noise(0.08, 0.05, 0, 700); },
-  crash() { this.noise(0.6, 0.35, 0, 900); this.tone(200, 0.5, 'sawtooth', 0.08, 0, 60); },
+  // A steam chuff from the chimney
+  chug() { this.noise(0.13, 0.08, 0, 900, { type: 'bandpass', to: 280, q: 0.9, attack: 0.01 }); },
+  // Clickety-clack: the wheels of the front and back of the locomotive over a rail joint
+  clack() {
+    for (const d of [0, 0.085]) {
+      this.noise(0.03, 0.08, d, 2200, { type: 'bandpass', q: 2.5 });
+      this.tone(95, 0.05, 'sine', 0.07, d);
+    }
+  },
+  hiss(dur = 0.7) { this.noise(dur, 0.05, 0, 4500, { type: 'highpass', attack: 0.03 }); },
+  crash() {
+    this.tone(90, 0.4, 'sine', 0.3, 0, 35);                      // heavy thump
+    this.noise(0.7, 0.35, 0, 2500, { to: 400 });                  // crunch
+    for (let i = 0; i < 5; i++) {                                  // metal pieces clanging
+      this.tone(380 + Math.random() * 900, 0.18, 'square', 0.03, 0.03 + Math.random() * 0.35);
+    }
+  },
   cargo(delta) { this.tone(delta > 0 ? 220 : 330, 0.12, 'square', 0.07); this.tone(delta > 0 ? 330 : 220, 0.12, 'square', 0.07, 0.1); },
-  splash() { this.noise(0.9, 0.3, 0, 600); this.tone(500, 0.6, 'sine', 0.1, 0.05, 90); },
+  // The bridge gives way (wood cracks, steel groans), the train hits the water, bubbles rise
+  splash(steel = false) {
+    if (steel) {
+      this.tone(160, 0.45, 'sawtooth', 0.05, 0, 60);
+      this.tone(240, 0.35, 'square', 0.025, 0.05, 110);
+    } else {
+      for (let i = 0; i < 4; i++) this.noise(0.05, 0.12, i * 0.07 + Math.random() * 0.03, 2500, { type: 'highpass' });
+    }
+    this.tone(110, 0.35, 'sine', 0.25, 0.3, 40);
+    this.noise(1.1, 0.33, 0.3, 3000, { to: 300, attack: 0.01 });
+    for (let i = 0; i < 9; i++) {
+      const f = 300 + Math.random() * 500;
+      this.tone(f, 0.07, 'sine', 0.06, 0.7 + Math.random() * 0.9, f * 1.9);
+    }
+  },
+  // People at the goal: clapping and a few happy "yay"s
+  cheer() {
+    if (!this.on()) return;
+    for (let i = 0; i < 30; i++) {
+      this.noise(0.035, 0.04 + Math.random() * 0.05, 0.1 + Math.random() * 1.7, 1200 + Math.random() * 1600, { type: 'bandpass', q: 1.3 });
+    }
+    const c = this.ctx;
+    for (let i = 0; i < 5; i++) {
+      const t = c.currentTime + 0.05 + Math.random() * 0.35, f = 260 + Math.random() * 240, dur = 0.55 + Math.random() * 0.3;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.linearRampToValueAtTime(f * 1.35, t + dur * 0.35);
+      o.frequency.linearRampToValueAtTime(f * 0.9, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.025, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      for (const [ff, q] of [[850, 4], [1250, 5]]) {          // vowel "a/e" formants
+        const bp = c.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = ff; bp.Q.value = q;
+        g.connect(bp).connect(c.destination);
+      }
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+  },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.14, i * 0.12)); },
 };
 
@@ -320,10 +416,10 @@ function parseLevel(def, seedBase = 0) {
     cargoAt.set(cg.at[1] * cols + cg.at[0], { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
   });
   gateAt = new Map(); leverAt = new Map();
-  (L.gates || []).forEach((g, k) => {
+  (L.gates || []).forEach((g, k) => { // in the editor a gate can be waiting for its lever
     const color = GATE_COLORS[k % GATE_COLORS.length];
     gateAt.set(g.at[1] * cols + g.at[0], { k, ns: g.axis === 'NS', color });
-    leverAt.set(g.lever[1] * cols + g.lever[0], { k, ns: g.leverAxis === 'NS', color });
+    if (g.lever) leverAt.set(g.lever[1] * cols + g.lever[0], { k, ns: g.leverAxis === 'NS', color });
   });
   train = { wagons: 2, load: 0, ...(L.train || {}) };
   deliver = L.deliver || 0;
@@ -922,10 +1018,11 @@ function startRun() {
   sim.segs.forEach((s, i) => { if (s.lever >= 0) gateEvents.push({ k: s.lever, d: cum[i] + segLength(s) / 2 }); });
   const loadEvents = [];
   sim.segs.forEach((s, i) => { if (s.cargo) loadEvents.push({ ...s.cargo, d: cum[i] + segLength(s) / 2, x: s.x, y: s.y }); });
-  run = { ...sim, cum, toggles, gateEvents, loadEvents, nextLoad: 0, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, endT: 0, ended: false };
+  run = { ...sim, cum, toggles, gateEvents, loadEvents, nextLoad: 0, total: cum[cum.length - 1], dist: 0, coinsTaken: new Set(), chugT: 0, joint: 0, endT: 0, ended: false };
   mode = 'run';
   steamPuff(0);
   Sound.whistle();
+  Sound.hiss(0.5);
   updateUI();
 }
 
@@ -1017,11 +1114,19 @@ function updateRun(dt) {
       if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08, rgb: smokeColor() });
       if (!p.hidden) Sound.chug();
     }
+    // Clickety-clack where the locomotive rolls onto the next piece of track
+    while (run.joint < run.segs.length - 1 && run.dist >= run.cum[run.joint + 1]) {
+      run.joint++;
+      if (run.segs[run.joint].kind !== 'tunnel' && !posAt(run.dist).hidden) Sound.clack();
+    }
     if (run.dist >= run.total) {
       run.ended = true;
-      if (run.result === 'win' || run.soft) steamPuff(run.total);
-      if (run.result === 'win') { Sound.win(); burst(goalCell.x + 0.5, goalCell.y + 0.5, 'confetti', 60); }
-      else if (run.reason === 'bridge') { Sound.splash(); shake = 0.3; burst(run.at.x, run.at.y, 'splash', 45); }
+      if (run.result === 'win' || run.soft) { steamPuff(run.total); Sound.hiss(); }
+      if (run.result === 'win') { Sound.win(); Sound.cheer(); burst(goalCell.x + 0.5, goalCell.y + 0.5, 'confetti', 60); }
+      else if (run.reason === 'bridge') {
+        const p = placed.get(run.bridge.idx);
+        Sound.splash(p && p.type === 'steelBridge'); shake = 0.3; burst(run.at.x, run.at.y, 'splash', 45);
+      }
       else if (run.soft) Sound.error();
       else if (run.result === 'crash') { Sound.crash(); shake = 0.5; burst(run.at.x, run.at.y, 'crash', 30); }
       else Sound.error();

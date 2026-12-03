@@ -53,8 +53,16 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   never give shop coins or stars in the main save (no coin farming).
 - Tested in headless Chrome at desktop and phone size (draw, test, pieces counted only on
   the route, play, share link, friend opens it, bad link, built-in levels unchanged).
-- **Next for the editor**: playtest with a child; switches, gates/levers, load stations and
-  train weight (need extra settings UI); undo; maybe a "Tom karta" button.
+- **More blocks** (2026-12-03): Växel (tap again cycles the shapes whose ends stay on the map,
+  both ways round), Bom (first tap = gate, next tap = its lever, same colour, like tunnels),
+  Lastplats (tap cycles load/unload and direction), and train settings (wagons 1–4, crates at
+  the start, crates to the goal). The test offers the steel bridge only when the train can be
+  heavier than a wooden bridge holds. Share links carry these fields only when used, so old
+  links still open; every field is checked when a link is opened.
+- **Sound** (2026-12-03): wheel clatter at each new piece of track, steam chuffs and hiss, a
+  three-note steam whistle, clapping and cheering at the goal, cracking (wood) or groaning
+  (steel) bridges with splash and bubbles, a heavier crash. All generated in `Sound`.
+- **Next for the editor**: playtest with a child; undo; maybe a "Tom karta" button.
 - 🪙 and 🪨 emoji show as empty boxes on Windows 10 fonts. Do not use them: coins in the UI
   are a CSS coin (`COIN` in `js/game.js`, class `coin-icon`), and the editor draws its tool
   icons on canvas.

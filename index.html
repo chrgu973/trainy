@@ -56,6 +56,17 @@
       </div>
       <div id="edTools"></div>
       <p id="edHint"></p>
+      <div class="ed-size ed-train">
+        <div><span>Vagnar</span>
+          <div class="stepper"><button class="small" data-train="wagons,-1" title="Färre vagnar">−</button><b id="edWagons"></b><button class="small" data-train="wagons,1" title="Fler vagnar">+</button></div>
+        </div>
+        <div><span>Lådor i starten</span>
+          <div class="stepper"><button class="small" data-train="load,-1" title="Färre lådor">−</button><b id="edLoad"></b><button class="small" data-train="load,1" title="Fler lådor">+</button></div>
+        </div>
+        <div><span>Lådor till målet</span>
+          <div class="stepper"><button class="small" data-train="deliver,-1" title="Färre lådor">−</button><b id="edDeliver"></b><button class="small" data-train="deliver,1" title="Fler lådor">+</button></div>
+        </div>
+      </div>
       <ol id="edSteps">
         <li data-step="draw">Rita banan</li>
         <li data-step="test">Testa: kör till målet och ta alla mynt (3 ⭐)</li>
