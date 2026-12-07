@@ -3,7 +3,7 @@
 // progress is saved by `id`, so never change a level's id.
 // Map legend:
 //   .  grass            #  rock          T  tree         ~  water (bridges only)
-//   c  coin on grass    A  start station B  goal station
+//   c  coin on grass    A  start station B  goal station    a, b  start and goal of a second train
 //   Fixed (locked) track:  -  straight E-W   |  straight N-S   +  crossing
 //                          1  curve N-E  2  curve E-S  3  curve S-W  4  curve W-N
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
@@ -31,6 +31,9 @@
 // ramps:    [{ at: [x, y], up: 'N' | 'E' | 'S' | 'W' }] on an R cell (low itself): fixed straight track that
 //           climbs towards `up`, where the next cell must be high and the cell behind it low. Going up, the
 //           train may weigh at most 4 (CLIMB_MAX) or it stalls and rolls back; going down is always fine.
+// train2:   { start, goal, wagons, load, deliver } a second (blue) train from its start station `a` to its goal
+//           station `b` (the first train is red). Both trains leave when Kör is pressed and share the track,
+//           switches and gates. They crash if any of their cars meet; coins count for either train.
 const LEVELS = [
   // ---------- Basics ----------
   {
@@ -649,6 +652,61 @@ const LEVELS = [
     deliver: 2,
     cargo: [{ at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
     inv: { straight: 12, curve: 8, woodBridge: 2, steelBridge: 2 },
+  },
+  // ---------- Två tåg: a red and a blue train run at the same time ----------
+  {
+    id: 'motet',
+    name: 'Mötet',
+    tip: 'Nu kör två tåg samtidigt! Det röda ska till den röda stationen och det blå till den blå. Om tågen möts kraschar de.',
+    map: [
+      'T##...a.T',
+      '####c....',
+      '##.......',
+      'A.....+.B',
+      '.........',
+      '..~~~....',
+      'T.~~~.b.T',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'S', goal: 'N', wagons: 1 },
+    inv: { straight: 10, curve: 4 },
+  },
+  {
+    id: 'enkelsparet',
+    name: 'Enkelspåret',
+    tip: 'Båda tågen måste köra på spåret i mitten, åt var sitt håll. Se upp så att de inte möts där!',
+    map: [
+      'A.T.c....a',
+      '..........',
+      '.T..#c..T.',
+      '##Y----Y##',
+      '...#~~#...',
+      '...#~~#...',
+      'b..#~~#..B',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'W', goal: 'E', wagons: 1 },
+    switches: [{ at: [2, 3], stem: 'E', a: 'S', b: 'N' }, { at: [7, 3], stem: 'W', a: 'S', b: 'N' }],
+    inv: { straight: 14, curve: 10 },
+  },
+  {
+    id: 'vem-forst',
+    name: 'Vem först?',
+    tip: 'Båda tågen kör in på samma spår. Växeln skickar varannat tåg åt varje håll: titta på den gula pilen!',
+    map: [
+      'A...###..B',
+      'c....##...',
+      '....Y--Y##',
+      'c....##...',
+      'a...###..b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    switches: [{ at: [4, 2], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [7, 2], stem: 'W', a: 'N', b: 'S' }],
+    inv: { straight: 10, curve: 12 },
   },
   // ---------- Mästare: every level harder than Långa vägen ----------
   {

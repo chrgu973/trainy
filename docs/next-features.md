@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2026-12-03. Read this first in a new session.
+Last updated 2026-12-07. Read this first in a new session.
 Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
 ## Done
@@ -15,19 +15,37 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   spent; loco/wagon/smoke colours and autumn/winter themes. Prices are no longer tied to the
   number of coins; the shop will be remade later.
 - **Gates and levers**: a gate (`G`) is closed until the train has passed its lever (`K`).
-- **Hills** (2026-12-03): a level's `high` layer marks high ground (a plateau with rock faces
-  on its south and east sides). The train gets up and down only by a ramp (`R`, configured in
+- **Hills** (2026-12-03, graphics redone 2026-12-07): a level's `high` layer marks high ground
+  (a raised plateau with a light bevel on its lit north/west edges, a dark one on the south/east
+  edges and a soft shadow below; ramps are sloped tracks with side bevels). The train gets up and down only by a ramp (`R`, configured in
   `ramps`); driving straight off or into the high ground crashes. Going up, the train may weigh
   at most 4 (`CLIMB_MAX`), otherwise it slows down, stops, its wheels slip and it rolls back
   (soft failure, "För tungt!"). Going down any weight is fine; the train is slower uphill and
   faster downhill. The ramp shows the weight sign only where weight matters. Solver, human
   tester (`edgeH`, unused ramps count as decoys) and editor know the rules; the verifier also
   reports how many solutions there would be without the climb limit.
+- **Two trains** (2026-12-07): `train2` adds a blue train from `a` to `b` (the first train is
+  red; both stations of a train get its colour, and the trains are drawn red and blue instead
+  of the shop colours). Both leave when Kör is pressed and share track, switches and gates;
+  each must reach its own station (entering the other train's station fails), coins count for
+  either. `simulate()` is event-driven in time: the train furthest behind moves one cell at a
+  time, so switches and levers act in the right order; time is in cells (slower uphill, faster
+  downhill). Afterwards the cars of both trains are checked every 0.04 time units and closer
+  than 0.55 cells is a crash ("Krock!"). The animation follows a global clock (`run.t`), each
+  train's position comes from its schedule. `tools/verify-levels.js` has a joint solver
+  (`solveMulti`) with exactly the same timing and collision checks; it reports the number of
+  solutions, the closest approach in the best solution and how many solutions there would be
+  if trains never crashed. `tools/difficulty.js` counts unused special cells as decoys for
+  two-train levels; `tools/human-tester.js` skips them (it drives one train). The editor does
+  not support two trains yet.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). Group boundaries are found by id (`GROUP_START`
   in `js/game.js`).
-- **44 levels in four groups**, ordered by difficulty within each group:
-  Basics 1–12, Expert 13–20, Godståg 21–36, Mästare 37–44.
+- **47 levels in five groups**, ordered by difficulty within each group:
+  Basics 1–12, Expert 13–20, Godståg 21–36, Två tåg 37–39, Mästare 40–47.
+  Two-train levels (2026-12-07, **not played yet**): 37 Mötet (4.37), 38 Enkelspåret (6.08),
+  39 Vem först? (6.15). Each has one solution with a clearance of at least 1.6 cells between
+  the trains; in 37 and 38 the crash rule removes the only other candidate.
   Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
   27 Uppför backen (3.95), 32 Över höglandet (5.94), 35 Bergsfrakt (7.43). Each has one
   solution, and the climb limit is needed (without it there are more solutions, or the
@@ -92,15 +110,16 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 42 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 43 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 44 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
+| 45 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 46 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 47 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 
 ## Next steps
-1. **Playtest Ödemarken** (level 44) and the hill levels (27, 32, 35), and add the ratings to
+1. **Playtest Ödemarken** (level 47), the hill levels (27, 32, 35) and the two-train levels
+   (37, 38, 39), and add the ratings to
    `docs/human-tester.md`.
    Do not reveal how a new level is built (decoys, traps, solution) before it is played.
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt

@@ -448,16 +448,15 @@ function drawToolIcon(g, id) {
       g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 6, x + 20, y); g.quadraticCurveTo(x + 30, y + 6, x + 40, y); g.stroke();
     }
   } else if (id === 'high') {
-    g.fillStyle = th.high; g.fillRect(0, 0, s, 56);
-    const sg = g.createLinearGradient(0, 72, 0, 86);
-    sg.addColorStop(0, 'rgba(0,0,0,.24)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = sg; g.fillRect(0, 72, s, 14);
-    drawRockFace(g, 0, 56, s, 16, 0.4, true);
-    drawTreeBase(g, 22, -2, 50); drawCanopy(g, 0.2, 22, -2, 50, th);
+    // a plateau in the middle of the icon, with its edges and shadow
+    const p = 16, w = 64;
+    const sg = g.createLinearGradient(0, p + w, 0, p + w + 18);
+    sg.addColorStop(0, 'rgba(20,30,10,.3)'); sg.addColorStop(1, 'rgba(20,30,10,0)');
+    g.fillStyle = sg; g.fillRect(p + 4, p + w, w, 18);
+    g.fillStyle = th.high; g.fillRect(p, p, w, w);
+    for (const side of [N, E, S, W]) drawBevel(g, p, p, w, side, true, true);
   } else if (id === 'ramp') {
-    g.fillStyle = th.high; g.fillRect(0, 0, s, 30);
-    drawRockFace(g, 0, 30, s, 14, 0.4, true);
-    drawRampAt(g, 14, 22, 68, N, false);
+    drawRampAt(g, 0, 0, s, N, false);
   } else if (id === 'coin') {
     g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(52, 56, 26, 26, 0, 0, 7); g.fill();
     const cg = g.createRadialGradient(40, 38, 4, 48, 48, 28);
@@ -467,7 +466,7 @@ function drawToolIcon(g, id) {
   } else if (id === 'start' || id === 'goal') {
     drawTrack(g, [[E, W]], 0, 0, s, STYLES.fixed);
     g.save(); g.translate(s / 2, s / 2); g.scale(s, s);
-    drawPlatform(g, true, id === 'start');
+    drawPlatform(g, true, id === 'start' ? ROOF_START : ROOF_GOAL);
     g.restore();
     if (id === 'start') arrow(76, 48, 0, '#27ae60');
     else arrow(16, 48, 0, '#e74c3c');
@@ -626,7 +625,7 @@ function trySave() {
 // Pieces the train drove over (pieces lying beside the route do not count)
 function piecesOnRoute(r) {
   const inv = {}, seen = new Set();
-  for (const s of r.segs) {
+  for (const s of r.trains.flatMap((tr) => tr.segs)) {
     const idx = s.y * cols + s.x;
     const p = placed.get(idx);
     if (!p || seen.has(idx)) continue;

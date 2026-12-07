@@ -6,6 +6,7 @@
 // a gate (G) is closed until the train has passed its lever (K), then it stays open,
 // high ground (`high`) is reached only by ramps (R); a train heavier than CLIMB_MAX cannot go up
 // a ramp (going down is always fine), and crossing any other edge between high and low crashes.
+// `train2` adds a blue train from a to b; both leave at once and must not touch (solveMulti).
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
 const MAIN = require.main === module;
@@ -36,9 +37,11 @@ function exitFor(p, entry) {
 // Optional random order of the pieces tried (used by tools/difficulty.js to measure "blind
 // steps": how long a search without insight takes to find a solution with all coins).
 let RNG = null;
-function solve(L, inv, nodeLimit = 3e7) {
+
+// Reads and checks a level: cells, tunnels, switches, gates, load stations, ramps, trains.
+function setup(L, inv) {
   const H = L.map.length, W = L.map[0].length;
-  const cells = []; let start, goal; let coinCount = 0;
+  const cells = []; let start, goal, start2, goal2; let coinCount = 0;
   for (let y = 0; y < H; y++) {
     if (L.map[y].length !== W) throw new Error('ragged map in ' + L.name);
     for (let x = 0; x < W; x++) {
@@ -46,8 +49,15 @@ function solve(L, inv, nodeLimit = 3e7) {
       cells.push({ ch, fixed: FIXED[ch] ? { type: FIXED[ch][0], o: FIXED[ch][1] } : null });
       if (ch === 'A') start = [x, y];
       if (ch === 'B') goal = [x, y];
+      if (ch === 'a') start2 = [x, y];
+      if (ch === 'b') goal2 = [x, y];
       if (ch === 'c') coinCount++;
     }
+  }
+  const count = (ch) => L.map.join('').split(ch).length - 1;
+  if (count('A') !== 1 || count('B') !== 1) throw new Error(`${L.name}: needs exactly one A and one B`);
+  if (L.train2 ? count('a') !== 1 || count('b') !== 1 : count('a') + count('b') > 0) {
+    throw new Error(`${L.name}: a second train needs train2 and exactly one a and one b`);
   }
   // Tunnels: portal index -> { side, to: [x, y], outDir }
   const portals = new Map();
@@ -68,7 +78,6 @@ function solve(L, inv, nodeLimit = 3e7) {
       map.set(at[1] * W + at[0], { k, ns: axis === 'NS' });
     }
   });
-  let open = 0; // bit k set = gate k is open
   // Load stations: cell index -> { ns, delta }
   const cargo = new Map();
   for (const cg of (L.cargo || [])) {
@@ -106,9 +115,24 @@ function solve(L, inv, nodeLimit = 3e7) {
   if (train.load < 0 || train.load > train.wagons) throw new Error(`${L.name}: train load must be between 0 and the number of wagons`);
   const deliver = L.deliver || 0;
   if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
+  const sd = DIRS[L.start], gs = DIRS[L.goal];
+  // All trains: the red one (A to B) and, with train2, the blue one (a to b)
+  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver }];
+  if (L.train2) {
+    const t2 = { wagons: 2, load: 0, deliver: 0, ...L.train2 };
+    if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train2 needs start and goal sides`);
+    if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train2 load or deliver`);
+    trains.push({ start: start2, goal: goal2, sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
+  }
+  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains };
+}
+
+function solve(L, inv, nodeLimit = 3e7) {
+  if (L.train2) return solveMulti(L, inv, nodeLimit);
+  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs } = setup(L, inv);
+  let open = 0; // bit k set = gate k is open
   let load = train.load;
   const weight = () => 1 + train.wagons + load;
-  const sd = DIRS[L.start], gs = DIRS[L.goal];
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null };
   const placed = new Map();
   const left = { ...inv };
@@ -226,11 +250,253 @@ function solve(L, inv, nodeLimit = 3e7) {
   return res;
 }
 
+// ---------- Two trains ----------
+// Both trains leave at once. Mirrors simulate() in js/game.js: the train furthest behind in time
+// moves on one cell at a time (so shared switches and levers act in time order), and two trains
+// crash when cars of both come closer than COLLIDE_DIST at one of the check times k * COLLIDE_STEP.
+// Time is in cells (1 = one cell at normal speed); slower uphill, faster downhill.
+// The geometry and timing below must stay identical to js/game.js.
+const CAR_GAP = 0.72, PACE_UP = 0.6, PACE_DOWN = 1.5, STALL_T = 2 * 0.4 / PACE_UP;
+const COLLIDE_DIST = 0.55, COLLIDE_STEP = 0.04;
+const opp = (d) => (d + 2) % 4;
+const segLength = (s) => (s.kind === 'tunnel' ? 0.8 : s.kind !== 'normal' ? 0.5 : s.to === opp(s.from) ? 1 : Math.PI / 4);
+const segPace = (s) => (s.slope > 0 ? PACE_UP : s.slope < 0 ? PACE_DOWN : 1);
+const segTime = (s) => segLength(s) / segPace(s);
+const edgePoint = (x, y, s) => ({ x: x + 0.5 + DX[s] * 0.5, y: y + 0.5 + DY[s] * 0.5 });
+function segPoint(s, t) {
+  const cx = s.x + 0.5, cy = s.y + 0.5;
+  if (s.kind === 'tunnel') return { x: s.x + 0.5, y: s.y + 0.5, hidden: true };
+  if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
+  if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
+  if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
+  if (s.kind === 'goal') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
+  const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
+  if (s.to === opp(s.from)) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  const kx = cx + 0.5 * (DX[s.from] + DX[s.to]), ky = cy + 0.5 * (DY[s.from] + DY[s.to]);
+  const a0 = Math.atan2(a.y - ky, a.x - kx);
+  let d = Math.atan2(b.y - ky, b.x - kx) - a0;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  const ang = a0 + d * t;
+  return { x: kx + 0.5 * Math.cos(ang), y: ky + 0.5 * Math.sin(ang) };
+}
+function lastAtOrBelow(arr, v, n = arr.length) {
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m] <= v) lo = m; else hi = m - 1; }
+  return lo;
+}
+// p: { segs, times, cum, t (time at the end of the last segment), sx, sy, sd, wagons }
+function distAt(p, t) {
+  const n = p.segs.length;
+  if (t >= p.t) return p.cum[n];
+  const i = lastAtOrBelow(p.times, t, n), s = p.segs[i];
+  return Math.min(p.cum[i + 1], p.cum[i] + (t - p.times[i]) * segPace(s));
+}
+function posAt(p, d) {
+  const n = p.segs.length;
+  if (d <= 0) return { x: p.sx + 0.5 + DX[p.sd] * d, y: p.sy + 0.5 + DY[p.sd] * d };
+  if (d >= p.cum[n]) return segPoint(p.segs[n - 1], 1);
+  const i = Math.min(n - 1, lastAtOrBelow(p.cum, d, n + 1));
+  return segPoint(p.segs[i], (d - p.cum[i]) / segLength(p.segs[i]));
+}
+function carsAt(p, t) {
+  const d = distAt(p, t), out = [];
+  for (let k = 0; k <= p.wagons; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
+  return out;
+}
+
+function solveMulti(L, inv, nodeLimit) {
+  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains } = setup(L, inv);
+  const noCollide = !!L._noCollide;
+  const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null, gaps: [] };
+  const placed = new Map();
+  const left = { ...inv };
+  const got = new Set();
+  let sw = 0, open = 0;
+  const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5,
+    segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start' }], times: [0], cum: [0, 0.5],
+    sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
+  const push = (tr, s) => { tr.times.push(tr.t); tr.segs.push(s); tr.cum.push(tr.cum[tr.cum.length - 1] + segLength(s)); tr.t += segTime(s); };
+  const pop = (tr, n, t) => { for (let k = 0; k < n; k++) { tr.segs.pop(); tr.times.pop(); tr.cum.pop(); } tr.t = t; };
+
+  // Checks the times k * COLLIDE_STEP from sample k0 up to time `until`. Returns the next sample
+  // to check and the smallest distance seen between cars of different trains, or null on a crash.
+  function check(k0, until, gap, at) {
+    let k = k0;
+    for (; k * COLLIDE_STEP <= until; k++) {
+      const t = k * COLLIDE_STEP;
+      const cars = T.map((p) => carsAt(p, t));
+      for (let a = 0; a < T.length; a++) for (let b = a + 1; b < T.length; b++) {
+        for (const ca of cars[a]) for (const cb of cars[b]) {
+          const d = Math.hypot(ca.x - cb.x, ca.y - cb.y);
+          if (d < COLLIDE_DIST && !noCollide) return null;
+          if (d < gap) { gap = d; at = { t: +t.toFixed(2), x: +((ca.x + cb.x) / 2).toFixed(2), y: +((ca.y + cb.y) / 2).toFixed(2) }; }
+        }
+      }
+    }
+    return { k, gap, at };
+  }
+
+  function rec(k0, gap, gapAt) {
+    if (res.stop || ++res.nodes > nodeLimit) return;
+    let tr = null;
+    for (const o of T) if (!o.done && (!tr || o.t < tr.t)) tr = o;
+    if (!tr) {
+      // Both trains are at their goals: the run ends when the last one stops
+      const c = check(k0, Math.max(...T.map((o) => o.t)), gap, gapAt);
+      if (!c) return;
+      const n = got.size, used = placed.size;
+      if (n === coinCount) {
+        res.solutions++; res.gaps.push(c.gap);
+        if (res.firstFull === null) res.firstFull = res.nodes;
+        if (RNG) res.stop = true;
+      }
+      if (res.anyMin === null || used < res.anyMin) res.anyMin = used;
+      if (n > res.maxCoins || (n === res.maxCoins && used < res.best.used)) {
+        const counts = {};
+        for (const p of placed.values()) counts[p.type] = (counts[p.type] || 0) + 1;
+        res.maxCoins = n;
+        const visited = new Set(T.flatMap((o) => o.segs.map((s) => s.y * W + s.x)));
+        res.best = { used, counts, gap: c.gap, gapAt: c.at, visited: [...visited], placed: [...placed.entries()].map(([k, p]) => [k, p.type, p.o]) };
+      }
+      return;
+    }
+    // Everything before tr.t is known for both trains
+    const c = check(k0, tr.t, gap, gapAt);
+    if (!c) return;
+    const { x, y, dir, td } = tr;
+    const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+    const i = ny * W + nx, cell = cells[i];
+    if (edgeH(y * W + x, dir) !== edgeH(i, entry)) return;
+    const weight = 1 + td.wagons + tr.load;
+    // Drive segments, then go on (and undo afterwards)
+    const go = (segsIn, ox, oy, odir) => {
+      const save = { x: tr.x, y: tr.y, dir: tr.dir, t: tr.t };
+      for (const s of segsIn) push(tr, s);
+      tr.x = ox; tr.y = oy; tr.dir = odir;
+      rec(c.k, c.gap, c.at);
+      tr.x = save.x; tr.y = save.y; tr.dir = save.dir;
+      pop(tr, segsIn.length, save.t);
+    };
+    if (cell.ch === 'B' || cell.ch === 'b') {
+      if ((cell.ch === 'B' ? 0 : 1) !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
+      const t0 = tr.t;
+      push(tr, { x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
+      tr.done = true;
+      rec(c.k, c.gap, c.at);
+      tr.done = false;
+      pop(tr, 1, t0);
+      return;
+    }
+    if (cell.ch === 'A' || cell.ch === 'a') return;
+    const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
+    if (!L.tunnels && !L.switches) {
+      for (const o of T) {
+        if (o.done) continue;
+        // (another train may be one cell further on than where it stands now)
+        const md = o === tr ? Math.abs(nx - o.td.goal[0]) + Math.abs(ny - o.td.goal[1]) :
+          Math.abs(o.x - o.td.goal[0]) + Math.abs(o.y - o.td.goal[1]) - 1;
+        if (md - 1 > rem + 2) return;
+      }
+    }
+    const key = i * 4 + entry + ':' + sw + ':' + tr.load + ':' + open;
+    if (tr.seen.has(key)) return;
+    tr.seen.add(key);
+    const coinNew = cell.ch === 'c' && !got.has(i);
+    if (coinNew) got.add(i);
+    const straight = { x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal' };
+    try {
+      if (cell.ch === 'O') {
+        const p = portals.get(i);
+        if (entry !== p.side) return;
+        const [tx, ty] = p.to;
+        go([{ x: nx, y: ny, from: entry, kind: 'tunnelIn' }, { x: tx, y: ty, kind: 'tunnel' }, { x: tx, y: ty, to: p.outDir, kind: 'tunnelOut' }], tx, ty, p.outDir);
+        return;
+      }
+      if (cell.ch === 'Y') {
+        const s = switches.get(i);
+        if (entry === s.stem) {
+          const bit = 1 << s.k;
+          const ex = (sw & bit) ? s.b : s.a;
+          sw ^= bit;
+          go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+          sw ^= bit;
+        } else if (entry === s.a || entry === s.b) {
+          go([{ x: nx, y: ny, from: entry, to: s.stem, kind: 'normal' }], nx, ny, s.stem);
+        }
+        return;
+      }
+      if (cell.ch === 'G') {
+        const g = gates.get(i);
+        if ((entry % 2 === 0) !== g.ns || !(open & (1 << g.k))) return;
+        go([straight], nx, ny, opp(entry));
+        return;
+      }
+      if (cell.ch === 'K') {
+        const g = levers.get(i);
+        if ((entry % 2 === 0) !== g.ns) return;
+        const before = open;
+        open |= 1 << g.k;
+        go([straight], nx, ny, opp(entry));
+        open = before;
+        return;
+      }
+      if (cell.ch === 'R') {
+        const up = ramps.get(i);
+        if (entry % 2 !== up % 2) return;
+        const climbing = entry === opp(up);
+        if (climbing && weight > climbMax) return;
+        go([{ ...straight, slope: climbing ? 1 : -1 }], nx, ny, opp(entry));
+        return;
+      }
+      if (cell.ch === 'L') {
+        const cg = cargo.get(i);
+        if ((entry % 2 === 0) !== cg.ns) return;
+        const before = tr.load;
+        tr.load = Math.max(0, Math.min(td.wagons, tr.load + cg.delta));
+        go([straight], nx, ny, opp(entry));
+        tr.load = before;
+        return;
+      }
+      const p = cells[i].fixed || placed.get(i);
+      if (p) {
+        if (BRIDGE_MAX[p.type] && weight > BRIDGE_MAX[p.type]) return;
+        const ex = exitFor(p, entry);
+        if (ex >= 0) go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+        return;
+      }
+      if (!'.c~'.includes(cell.ch)) return;
+      const so = entry % 2 === 0 ? 0 : 1;
+      const opts = [];
+      if (cell.ch === '~') {
+        for (const b of ['woodBridge', 'steelBridge']) if (weight <= BRIDGE_MAX[b]) opts.push([b, so, opp(entry)]);
+      } else {
+        opts.push(['straight', so, opp(entry)]);
+        for (const ex of [(entry + 1) % 4, (entry + 3) % 4]) opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
+        opts.push(['cross', 0, opp(entry)]);
+      }
+      if (RNG) for (let k = opts.length - 1; k > 0; k--) { const j = Math.floor(RNG() * (k + 1)); [opts[k], opts[j]] = [opts[j], opts[k]]; }
+      for (const [type, o, ex] of opts) {
+        if (!left[type]) continue;
+        left[type]--; placed.set(i, { type, o });
+        go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+        placed.delete(i); left[type]++;
+      }
+    } finally {
+      tr.seen.delete(key);
+      if (coinNew) got.delete(i);
+    }
+  }
+  rec(0, Infinity, null);
+  return res;
+}
+
 module.exports = { solve, setRng: (r) => { RNG = r; } };
 if (!MAIN) return;
 
 if (JSON_OUT) {
-  console.log(JSON.stringify(LEVELS.map((L) => solve(L, L.inv).best.placed)));
+  console.log(JSON.stringify(LEVELS.map((L) => { const r = solve(L, L.inv); return r.best ? r.best.placed : null; })));
   process.exit(0);
 }
 
@@ -279,6 +545,12 @@ LEVELS.forEach((L, k) => {
     // Diagnostics: does the climb limit matter? Without it, does the level get more solutions?
     const r6 = solve({ ...L, _climbMax: 99 }, L.inv, 5e6);
     extra += ` | solutions ${r.solutions}, no climb limit: ${r6.anyMin === null ? 'unsolvable' : r6.maxCoins + ' coins, ' + r6.solutions + ' solutions'}`;
+  }
+  if (L.train2) {
+    // Diagnostics: do the crashes matter? How close do the trains come in the best solution?
+    const r7 = solve({ ...L, _noCollide: true }, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions}, closest ${r.best ? r.best.gap.toFixed(2) : '-'}` +
+      ` | trains never crash: ${r7.anyMin === null ? 'unsolvable' : r7.maxCoins + ' coins, ' + r7.solutions + ' solutions'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

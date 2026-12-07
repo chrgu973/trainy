@@ -491,6 +491,7 @@ if (require.main === module) {
   const ONLY = process.argv[3] ? process.argv[3].split(',').map(Number) : null;
   LEVELS.forEach((L, k) => {
     if (ONLY && !ONLY.includes(k + 1)) return;
+    if (L.train2) { console.log(`${k + 1}. ${L.name}: two trains, not rated (the human tester drives one train)`); return; }
     const r = rate(L);
     if (r.error) { console.log(`${k + 1}. ${L.name}: ${r.error}`); return; }
     const h = r.human;

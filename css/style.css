@@ -216,6 +216,9 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
 .level-btn.freight { box-shadow: 0 4px 0 #1f618d; }
 .level-btn.freight .num { color: #1f618d; }
 .level-btn.freight .tag { color: #1f618d; }
+.level-btn.duo { box-shadow: 0 4px 0 #117a65; }
+.level-btn.duo .num { color: #117a65; }
+.level-btn.duo .tag { color: #117a65; }
 .level-btn.master { box-shadow: 0 4px 0 #1b1b1b; background: #fdf6e3; }
 .level-btn.master .num { color: #b9770e; }
 .level-btn.master .tag { color: #1b1b1b; font-weight: bold; }

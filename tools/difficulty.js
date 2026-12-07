@@ -11,6 +11,13 @@ const path = require('path');
 const { solve, setRng } = require('./verify-levels.js');
 const { parse, oddMoves } = require('./human-tester.js');
 
+function multiDecoys(L, visited) {
+  const W = L.map[0].length, seen = new Set(visited);
+  let n = 0;
+  L.map.forEach((row, y) => [...row].forEach((ch, x) => { if ('YOLGKR'.includes(ch) && !seen.has(y * W + x)) n++; }));
+  return n;
+}
+
 function measure(L, runs = 15, cap = 2e7) {
   const t = [];
   for (let k = 1; k <= runs; k++) {
@@ -24,7 +31,9 @@ function measure(L, runs = 15, cap = 2e7) {
   const blind = t[Math.floor(runs / 2)];
   const real = solve(L, L.inv);
   if (!real.best || real.maxCoins !== real.coinCount) return { error: 'not solvable with all coins' };
-  const decoys = oddMoves(parse(L), real.best.placed).decoy;
+  // Two trains: the human tester drives one train only, so count the tunnels, switches, load
+  // stations, gates and ramps that neither train uses
+  const decoys = L.train2 ? multiDecoys(L, real.best.visited) : oddMoves(parse(L), real.best.placed).decoy;
   const pieces = real.best.used;
   const score = Math.log10(Math.max(1, blind)) / 1.44 + pieces / 7.1 + 1.5 * Math.min(2, decoys);
   return { blind, pieces, decoys, solutions: real.solutions, score };
