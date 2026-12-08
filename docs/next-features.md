@@ -41,12 +41,15 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). Group boundaries are found by id (`GROUP_START`
   in `js/game.js`).
-- **47 levels in five groups**, ordered by difficulty within each group:
-  Basics 1–12, Expert 13–20, Godståg 21–36, Två tåg 37–39, Mästare 40–47.
+- **48 levels in five groups**, ordered by difficulty within each group:
+  Basics 1–12, Expert 13–20, Godståg 21–36, Två tåg 37–40, Mästare 41–48.
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, not replayed),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
   candidates in 37 and 1 in 38.
+  40 Turordning (2026-12-08, 8.68, 36 pieces, **not played yet**): built on what made 39 a 4
+  (reasoning about which train goes when). The gates are needed (with them always open it
+  takes 20 pieces); 2 solutions that differ in one bend.
   Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
   27 Uppför backen (3.95), 32 Över höglandet (5.94), 35 Bergsfrakt (7.43). Each has one
   solution, and the climb limit is needed (without it there are more solutions, or the
@@ -111,16 +114,16 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 45 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 46 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 47 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
+| 46 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 47 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 48 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 
 ## Next steps
-1. **Playtest Ödemarken** (level 47), the hill levels (27, 32, 35) and the two-train levels
-   (37 again, after the redesign), and add the ratings to
+1. **Playtest Ödemarken** (level 48), the hill levels (27, 32, 35) and the two-train levels
+   (37 again, after the redesign, and the new 40 Turordning), and add the ratings to
    `docs/human-tester.md`.
    Do not reveal how a new level is built (decoys, traps, solution) before it is played.
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt

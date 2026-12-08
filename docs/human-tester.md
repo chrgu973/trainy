@@ -196,6 +196,7 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | 37 Mötet | 4.37 | 1 | had only one coin, so at most 2 stars; redesigned 2026-12-08 with a second coin (score 5.47, not replayed) |
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
+| 40 Turordning | 8.68 | not played yet | 2026-12-08: designed for order and timing between the trains (gates) |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
 it asks for: which train reaches the shared switch first (the switch sends them to different

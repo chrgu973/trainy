@@ -708,6 +708,26 @@ const LEVELS = [
     switches: [{ at: [4, 2], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [7, 2], stem: 'W', a: 'N', b: 'S' }],
     inv: { straight: 10, curve: 12 },
   },
+  {
+    id: 'turordning',
+    name: 'Turordning',
+    tip: 'En spak öppnar bommen med samma färg, vilket tåg som än kör förbi den. Ett tåg som kommer fram till en stängd bom kraschar.',
+    map: [
+      'A........a',
+      '.....T...T',
+      'c.c.....G#',
+      '#Y------Y#',
+      '#K......K.',
+      '..........',
+      'b.......GB',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'W', goal: 'E', wagons: 1 },
+    switches: [{ at: [1, 3], stem: 'E', a: 'S', b: 'N' }, { at: [8, 3], stem: 'W', a: 'S', b: 'N' }],
+    gates: [{ at: [8, 2], axis: 'NS', lever: [8, 4], leverAxis: 'NS' }, { at: [8, 6], axis: 'EW', lever: [1, 4], leverAxis: 'NS' }],
+    inv: { straight: 22, curve: 14 },
+  },
   // ---------- Mästare: every level harder than Långa vägen ----------
   {
     id: 'klippvagen',
