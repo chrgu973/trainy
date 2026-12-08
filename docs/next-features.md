@@ -18,8 +18,9 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
 - **Worlds** (2026-12-08): each group of levels has its own setting; only the drawing
   changes, never the rules. `WORLDS` in `js/game.js` lists where each world starts (by level
   id) and `THEMES` how it looks. Sommarängen (1–12) is unchanged. Höstskogen: autumn colours,
-  fallen and falling leaves. Hamnen: sand, turquoise sea, palms, shells and starfish,
-  seagulls. Vinterfjället: snow, ice floes, snowy spruces, falling snow. Öknen: sand,
+  fallen and falling leaves. Savannen (replaced a harbour/beach world the user did not
+  like): golden dry grass with tufts, flat-topped acacias, a muddy waterhole, warm-coloured
+  rocks, now and then a few zebras walking across. Vinterfjället: snow, ice floes, snowy spruces, falling snow. Öknen: sand,
   red sandstone, cactuses, an oasis, a tumbleweed now and then. Månen: grey dust with
   craters, crevasses with glowing crystals instead of water (bridges still go over them),
   glass domes and radar dishes instead of trees, no clouds or birds, a starry page with the
@@ -53,7 +54,7 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
 - **48 levels in six worlds**, ordered by difficulty within each world:
-  Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Hamnen 21–33
+  Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
   (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–40 (two trains),
   Månen 41–48 (hardest).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
@@ -150,7 +151,7 @@ above what the measure predicts, because they ask for reasoning about order and 
 4. **Ratings from a child** (the target group is 8–12), all the more because the adult
    player's ratings drift lower as they learn the patterns: they may find mechanics harder
    than the adult player, who rated the whole Expert group (now Höstskogen) 1.
-5. Later: rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
+5. Later: a **lava world** (the user wants one; saved for later). Rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
    (waves, wind, a hum on the Moon); the user wants the looks first.
 
 ## How new levels were designed (for reference)

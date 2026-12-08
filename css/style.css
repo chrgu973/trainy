@@ -214,8 +214,8 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
 /* Worlds: each group of levels has its own setting (Sommarängen has no tag) */
 .level-btn.autumn { box-shadow: 0 4px 0 #a04000; background: #fff4e6; }
 .level-btn.autumn .num, .level-btn.autumn .tag { color: #a04000; }
-.level-btn.coast { box-shadow: 0 4px 0 #1679a6; background: #eefbfd; }
-.level-btn.coast .num, .level-btn.coast .tag { color: #1679a6; }
+.level-btn.savanna { box-shadow: 0 4px 0 #6b8e23; background: #f2f5dc; }
+.level-btn.savanna .num, .level-btn.savanna .tag { color: #55701a; }
 .level-btn.winter { box-shadow: 0 4px 0 #5d7a99; background: #f4f8fc; }
 .level-btn.winter .num, .level-btn.winter .tag { color: #4a6a8c; }
 .level-btn.desert { box-shadow: 0 4px 0 #b08a2e; background: #fdf3c8; }
@@ -356,7 +356,7 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
 
 /* The page around the board matches the level's world (set in buildBackground) */
 body[data-world="autumn"] { background: linear-gradient(#f6d6a8, #fff4e3 300px); }
-body[data-world="coast"] { background: linear-gradient(#9fe3ee, #e8fbff 300px); }
+body[data-world="savanna"] { background: linear-gradient(#ffbf73, #fff0d2 300px); }
 body[data-world="winter"] { background: linear-gradient(#d6e3f0, #f7fbff 300px); }
 body[data-world="desert"] { background: linear-gradient(#ffcf8f, #fff3de 300px); }
 body[data-world="moon"] {
@@ -372,7 +372,7 @@ body[data-world="moon"] {
 }
 /* the board's thick bottom edge in the colour of the ground */
 body[data-world="autumn"] #board { box-shadow: 0 6px 0 #7d7a2e, 0 10px 24px rgba(0,0,0,.2); }
-body[data-world="coast"] #board { box-shadow: 0 6px 0 #c9a868, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="savanna"] #board { box-shadow: 0 6px 0 #a8853c, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="winter"] #board { box-shadow: 0 6px 0 #a9bccd, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="desert"] #board { box-shadow: 0 6px 0 #b9824a, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="moon"] #board { box-shadow: 0 6px 0 #6d6f7c, 0 10px 24px rgba(0,0,0,.5); }

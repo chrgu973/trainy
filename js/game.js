@@ -55,7 +55,7 @@ const WAGON_PAL = {
 const LOOK = { loco: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'], wagons: ['orange', 'blue'], smoke: [255, 255, 255] };
 // The settings of the worlds (only the look changes, never the rules). Besides the colours:
 // tree = how a tree (T) looks, rock = boulder colours, hill = tunnel hill colours, bush =
-// bushes on it, flowers/leaves/shells/pebbles/craters = what lies on free ground, specks =
+// bushes on it, flowers/leaves/tufts/pebbles/craters = what lies on free ground, specks =
 // dust instead of grass blades, chasm = water is a glowing crevasse (bridges still go over
 // it), air = what moves above the board, page = background of the page around the board.
 const ROCK_GREY = ['#d5dadd', '#98a2a8', '#5d676d'];
@@ -66,9 +66,9 @@ const THEMES = {
   autumn: { ground: ['#c7c26a', '#9fa448'], blades: ['rgba(110,100,40,.45)', 'rgba(240,225,150,.5)'], leaves: true,
     water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'], high: 'rgba(255,240,185,.3)', bevel: ['rgba(255,250,210,.75)', 'rgba(90,70,20,.42)'],
     tree: 'round', rock: ROCK_GREY, hill: ['#d9d27e', '#aaa24c', '#6e6a2a'], bush: ['#c0561c', '#f0a04b'], air: ['clouds', 'leaves', 'birds'], page: 'autumn' },
-  coast: { ground: ['#f6e7bd', '#e6cf93'], blades: ['rgba(120,150,70,.5)', 'rgba(255,252,230,.6)'], shells: true,
-    water: ['#38c4d4', '#1679a6'], bank: '#fffaf0', canopy: ['#b9ec7a', '#4caf50', '#1e6b30'], high: 'rgba(255,252,225,.35)', bevel: ['rgba(255,255,235,.8)', 'rgba(120,95,45,.42)'],
-    tree: 'palm', rock: ROCK_GREY, hill: ['#fbedc6', '#e6cc8c', '#b3955a'], bush: ['#7fae4a', '#b5d97a'], air: ['clouds', 'gulls'], page: 'coast' },
+  savanna: { ground: ['#e8cf7a', '#caa650'], blades: ['rgba(140,100,30,.5)', 'rgba(255,240,170,.65)'], tufts: true,
+    water: ['#6aa6b0', '#3f7686'], bank: '#9c7a4c', canopy: ['#b5cf6a', '#6f8f2a', '#3d5a14'], high: 'rgba(255,245,200,.3)', bevel: ['rgba(255,250,215,.75)', 'rgba(110,80,25,.42)'],
+    tree: 'acacia', rock: ['#e6d6bf', '#b39c7c', '#6e5a42'], hill: ['#efd88e', '#c9a24a', '#8a6a2a'], bush: ['#6b8e23', '#9ab84a'], air: ['clouds', 'zebras', 'birds'], page: 'savanna' },
   winter: { ground: ['#f7fbff', '#d9e6f0'], blades: ['rgba(150,180,205,.35)', 'rgba(255,255,255,.9)'], snow: true, ice: true,
     water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'], high: 'rgba(255,255,255,.55)', bevel: ['rgba(255,255,255,.95)', 'rgba(80,105,135,.38)'],
     tree: 'spruce', rock: ROCK_GREY, hill: ['#ffffff', '#e3ecf4', '#9fb3c4'], bush: ['#f4f8fb', '#ffffff'], air: ['clouds', 'snow', 'birds'], page: 'winter' },
@@ -585,7 +585,7 @@ function updateUI() {
 // and lasts until the next world starts. Levels before the first one are in Sommarängen.
 const WORLDS = [
   { key: 'autumn', name: 'Höstskogen', start: 'tunneln' },
-  { key: 'coast', name: 'Hamnen', start: 'stalbron' },
+  { key: 'savanna', name: 'Savannen', start: 'stalbron' },
   { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
   { key: 'desert', name: 'Öknen', start: 'motet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
@@ -1582,7 +1582,7 @@ function buildBackground() {
     const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
     if (free && th.leaves) drawLeaves(g, c, px, py, s);
     else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
-    else if (free && th.shells && c.seed > 0.6) drawShell(g, c, px, py, s);
+    else if (free && th.tufts && c.seed > 0.55) drawTuft(g, c, px, py, s);
     else if (free && th.pebbles) drawPebbles(g, c, px, py, s);
     else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
     if (c.terrain === 'rock') drawRock(g, c, px, py, s);
@@ -1713,25 +1713,20 @@ function drawLeaves(g, c, px, py, s) {
   }
 }
 
-// Hamnen: a shell or a starfish in the sand
-function drawShell(g, c, px, py, s) {
-  const x = px + s * (0.2 + c.seed * 0.6), y = py + s * (0.2 + hash(c.seed * 9) * 0.6);
-  g.save(); g.translate(x, y); g.rotate(hash(c.seed * 3) * 6);
-  if (c.seed > 0.86) {
-    g.fillStyle = '#f39c5a';
-    g.beginPath();
-    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5, rr = (k % 2 ? 0.022 : 0.058) * s; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-    g.closePath(); g.fill();
-  } else {
-    g.fillStyle = c.seed > 0.73 ? '#fbdde4' : '#ffffff';
-    g.beginPath(); g.moveTo(0, s * 0.03); g.arc(0, s * 0.03, s * 0.055, Math.PI * 1.2, Math.PI * 1.8); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(160,120,100,.5)'; g.lineWidth = Math.max(1, s * 0.008);
-    for (let k = -2; k <= 2; k++) {
-      const a = Math.PI * 1.5 + k * 0.12;
-      g.beginPath(); g.moveTo(0, s * 0.03); g.lineTo(Math.cos(a) * s * 0.055, s * 0.03 + Math.sin(a) * s * 0.055); g.stroke();
-    }
+// Savannen: a tuft of tall, dry grass (seen a little from the side, leaning in the wind)
+function drawTuft(g, c, px, py, s) {
+  const r = rng(c.seed + 0.2);
+  const x = px + s * (0.2 + r() * 0.6), y = py + s * (0.3 + r() * 0.55);
+  g.fillStyle = 'rgba(90,60,10,.18)';
+  g.beginPath(); g.ellipse(x + s * 0.03, y + s * 0.01, s * 0.08, s * 0.03, 0, 0, 7); g.fill();
+  g.lineCap = 'round'; g.lineWidth = Math.max(1, s * 0.014);
+  for (let k = 0; k < 9; k++) {
+    const a = -Math.PI / 2 + (k - 4) * 0.17 + 0.15, h = s * (0.1 + r() * 0.07);
+    g.strokeStyle = k % 3 ? '#b8913c' : '#f3dd8c';
+    g.beginPath(); g.moveTo(x + (k - 4) * s * 0.006, y);
+    g.quadraticCurveTo(x + Math.cos(a) * h * 0.5, y + Math.sin(a) * h * 0.6, x + Math.cos(a) * h + s * 0.02, y + Math.sin(a) * h);
+    g.stroke();
   }
-  g.restore();
 }
 
 // Öknen: small pebbles, now and then a dry bush
@@ -1854,9 +1849,11 @@ function drawRock(g, c, px, py, s) {
 
 function drawTreeBase(g, c, px, py, s) {
   const kind = theme().tree;
-  if (kind === 'palm') {            // shadow of the trunk and the crown
-    g.fillStyle = 'rgba(0,0,0,.2)';
-    g.beginPath(); g.ellipse(px + s * 0.68, py + s * 0.6, s * 0.3, s * 0.22, 0.3, 0, 7); g.fill();
+  if (kind === 'acacia') {          // wide flat shadow of the crown, and a thin trunk
+    g.fillStyle = 'rgba(40,25,0,.22)';
+    g.beginPath(); g.ellipse(px + s * 0.6, py + s * 0.6, s * 0.46, s * 0.26, 0.15, 0, 7); g.fill();
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = s * 0.05; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(px + s * 0.5, py + s * 0.82); g.quadraticCurveTo(px + s * 0.46, py + s * 0.6, px + s * 0.52, py + s * 0.45); g.stroke();
     return;
   }
   if (kind === 'cactus') {          // shadow of a standing cactus, thrown to the bottom-right
@@ -1888,7 +1885,7 @@ function drawTreeBase(g, c, px, py, s) {
 function drawTreeTop(c, px, py) {
   const th = theme();
   if (th.tree === 'spruce') drawSpruce(ctx, c.seed, px, py, CS, th);
-  else if (th.tree === 'palm') drawPalm(ctx, c.seed, px, py, CS, th);
+  else if (th.tree === 'acacia') drawAcacia(ctx, c.seed, px, py, CS, th);
   else if (th.tree === 'cactus') drawCactus(ctx, c.seed, px, py, CS);
   else if (th.tree === 'dome') drawDome(ctx, c.seed, px, py, CS);
   else drawCanopy(ctx, c.seed, px, py, CS, th, true);
@@ -1924,38 +1921,28 @@ function drawSpruce(g, seed, px, py, s, th) {
   });
 }
 
-// Palm: a curved trunk (seen a little from the side) and a crown of fronds that sway in the
-// sea breeze
-function drawPalm(g, seed, px, py, s, th) {
-  const sway = Math.sin(time * 1.3 + seed * 20) * 0.03;
-  const bx = px + s * 0.42, by = py + s * 0.84, kx = px + s * 0.4, ky = py + s * 0.58;
-  const tx = px + s * (0.56 + sway), ty = py + s * 0.4;
-  g.strokeStyle = '#8a6239'; g.lineWidth = s * 0.085; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(kx, ky, tx, ty); g.stroke();
-  g.strokeStyle = '#b48a58'; g.lineWidth = s * 0.03;
-  for (let k = 1; k < 6; k++) {   // rings on the trunk
-    const t = k / 6, u = 1 - t;
-    const x = u * u * bx + 2 * t * u * kx + t * t * tx, y = u * u * by + 2 * t * u * ky + t * t * ty;
-    g.beginPath(); g.moveTo(x - s * 0.03, y); g.lineTo(x + s * 0.03, y); g.stroke();
+// Acacia: the flat, wide umbrella crown of the savanna, seen from above as a cluster of
+// flattened leaf clouds
+function drawAcacia(g, seed, px, py, s, th) {
+  const r = rng(seed + 0.4), sw = Math.sin(time * 0.9 + seed * 20) * 0.01 * s;
+  const cx = px + s * 0.5 + sw, cy = py + s * 0.38;
+  const blobs = [[0, 0, 0.32, 0.13]];
+  for (let k = 0; k < 7; k++) {
+    const a = k / 7 * Math.PI * 2 + r() * 0.4;
+    blobs.push([Math.cos(a) * 0.32, Math.sin(a) * 0.1, 0.13 + r() * 0.04, 0.07 + r() * 0.02]);
   }
-  const r = rng(seed + 0.4), n = 7, a0 = r() * 6;
-  for (let k = 0; k < n; k++) {
-    const a = a0 + k * Math.PI * 2 / n + Math.sin(time * 1.7 + k + seed * 9) * 0.05;
-    const L = s * (0.38 + r() * 0.06), ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.85;
-    const nx = -Math.sin(a) * s * 0.09, ny = Math.cos(a) * s * 0.09;
-    const mx = (tx + ex) / 2, my = (ty + ey) / 2 + s * 0.03;
-    const gr = g.createLinearGradient(tx, ty, ex, ey);
-    gr.addColorStop(0, th.canopy[2]); gr.addColorStop(0.4, th.canopy[1]); gr.addColorStop(1, th.canopy[0]);
+  // dark underside first, then the lit tops
+  for (const [bx, by, rx, ry] of blobs) {
+    g.fillStyle = th.canopy[2];
+    g.beginPath(); g.ellipse(cx + bx * s + s * 0.015, cy + by * s + s * 0.025, rx * s, ry * s, 0, 0, 7); g.fill();
+  }
+  for (const [bx, by, rx, ry] of blobs) {
+    const x = cx + bx * s, y = cy + by * s;
+    const gr = g.createRadialGradient(x - rx * s * 0.4, y - ry * s * 0.5, s * 0.01, x, y, rx * s);
+    gr.addColorStop(0, th.canopy[0]); gr.addColorStop(0.6, th.canopy[1]); gr.addColorStop(1, th.canopy[2]);
     g.fillStyle = gr;
-    g.beginPath(); g.moveTo(tx, ty);
-    g.quadraticCurveTo(mx + nx, my + ny, ex, ey);
-    g.quadraticCurveTo(mx - nx, my - ny, tx, ty);
-    g.fill();
-    g.strokeStyle = 'rgba(20,70,25,.55)'; g.lineWidth = Math.max(1, s * 0.01);
-    g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+    g.beginPath(); g.ellipse(x, y, rx * s, ry * s, 0, 0, 7); g.fill();
   }
-  g.fillStyle = '#6b4423';
-  for (const [ox, oy] of [[-0.03, 0.02], [0.03, 0.03], [0, -0.02]]) { g.beginPath(); g.arc(tx + ox * s, ty + oy * s, s * 0.035, 0, 7); g.fill(); }
 }
 
 // Saguaro cactus standing up (seen a little from the side, like the station houses)
@@ -2909,32 +2896,44 @@ function drawSnowfall(W, H, s) {
   }
 }
 
-// Hamnen: seagulls gliding in wide circles, now and then a flap of the wings
-function drawGulls(W, H, s) {
-  for (let i = 0; i < 2; i++) {
-    const a = time * (0.22 + i * 0.07) + i * 2.5, dir = i ? -1 : 1;
-    const x = W * 0.5 + Math.cos(a * dir) * W * 0.38, y = H * 0.5 + Math.sin(a * dir) * H * 0.34;
-    const heading = a * dir + dir * Math.PI / 2;
-    const flap = Math.max(0, Math.sin(time * 9 + i * 3)) * (Math.sin(time * 0.7 + i) > 0.3 ? 1 : 0);
-    for (const [ox, oy, body, tip] of [[s * 0.8, s * 1.1, 'rgba(0,0,0,.12)', 'rgba(0,0,0,.12)'], [0, 0, '#ffffff', '#5d6d7e']]) {
-      ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(heading);
-      const span = s * 0.24 * (1 - 0.35 * flap);
-      for (const side of [-1, 1]) {
-        ctx.fillStyle = body;
-        ctx.beginPath();
-        ctx.moveTo(s * 0.03, 0);
-        ctx.quadraticCurveTo(s * 0.02, side * span * 0.5, -s * 0.05, side * span);
-        ctx.quadraticCurveTo(-s * 0.02, side * span * 0.45, -s * 0.04, 0);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = tip;
-        ctx.beginPath(); ctx.ellipse(-s * 0.045, side * span * 0.92, s * 0.016, span * 0.1, 0, 0, 7); ctx.fill();
-      }
-      ctx.fillStyle = body;
-      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.07, s * 0.022, 0, 0, 7); ctx.fill();
-      if (!ox) { ctx.fillStyle = '#f5b041'; ctx.beginPath(); ctx.ellipse(s * 0.075, 0, s * 0.015, s * 0.008, 0, 0, 7); ctx.fill(); }
-      ctx.restore();
+// Savannen: now and then a few zebras walk across the board, seen from above
+function drawZebras(W, H, s) {
+  const cycle = 24, k = Math.floor((time + 8) / cycle), ph = (time + 8) - k * cycle;
+  const dir = hash(k + 0.7) < 0.5 ? 1 : -1, x0 = -1.5 * s + ph * 0.55 * s;
+  if (x0 > W + 3 * s) return;
+  const y0 = H * (0.2 + 0.6 * hash(k + 0.9));
+  [[0, 0], [-0.9, 0.35], [-1.7, -0.2]].forEach(([dx, dy], i) => {
+    const x = dir > 0 ? x0 + dx * s : W - x0 - dx * s, y = y0 + dy * s;
+    const step = Math.sin(ph * 7 + i * 2);
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir * 1.35, 1.35);
+    // shadow
+    ctx.fillStyle = 'rgba(40,25,0,.2)';
+    ctx.beginPath(); ctx.ellipse(s * 0.05, s * 0.07, s * 0.2, s * 0.08, 0, 0, 7); ctx.fill();
+    // legs (dark hooves stepping out from under the body)
+    ctx.fillStyle = '#222';
+    for (const [lx, ly, ph2] of [[0.1, -0.07, 1], [0.1, 0.07, -1], [-0.11, -0.07, -1], [-0.11, 0.07, 1]]) {
+      ctx.beginPath(); ctx.arc((lx + step * ph2 * 0.03) * s, ly * s, s * 0.022, 0, 7); ctx.fill();
     }
-  }
+    // tail
+    ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1, s * 0.012);
+    ctx.beginPath(); ctx.moveTo(-s * 0.17, 0); ctx.lineTo(-s * 0.23, Math.sin(time * 4 + i) * s * 0.03); ctx.stroke();
+    // body with stripes across it
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(0, 0, s * 0.18, s * 0.075, 0, 0, 7); ctx.fillStyle = '#fafafa'; ctx.fill(); ctx.clip();
+    ctx.fillStyle = '#1e1e1e';
+    for (let j = -5; j <= 5; j++) { ctx.fillRect(j * s * 0.034 - s * 0.008, -s * 0.1, s * 0.016, s * 0.2); }
+    ctx.restore();
+    // neck and head, bobbing as it walks
+    const hy = step * s * 0.01;
+    ctx.fillStyle = '#fafafa';
+    ctx.beginPath(); ctx.ellipse(s * 0.2, hy, s * 0.07, s * 0.035, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1e1e1e';
+    for (const j of [0, 1]) ctx.fillRect(s * (0.17 + j * 0.035), hy - s * 0.035, s * 0.012, s * 0.07);
+    ctx.beginPath(); ctx.ellipse(s * 0.27, hy, s * 0.03, s * 0.025, 0, 0, 7); ctx.fill(); // muzzle
+    ctx.fillStyle = '#333';
+    ctx.fillRect(s * 0.13, hy - s * 0.008, s * 0.1, s * 0.016); // mane
+    ctx.restore();
+  });
 }
 
 // Öknen: now and then a tumbleweed rolls and bounces across the board
@@ -3027,7 +3026,7 @@ function drawAmbient() {
   }
   if (air('leaves')) drawFallingLeaves(W, H, s);
   if (air('snow')) drawSnowfall(W, H, s);
-  if (air('gulls')) drawGulls(W, H, s);
+  if (air('zebras')) drawZebras(W, H, s);
   if (air('tumbleweed')) drawTumbleweed(W, H, s);
   ctx.restore();
 }

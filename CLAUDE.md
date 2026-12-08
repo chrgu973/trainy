@@ -24,7 +24,7 @@ Start a new session by reading `docs/next-features.md` (status, what is in progr
 
 ## Levels
 - Every level has a stable `id`. Never change an id: saves (stars, coins) are keyed by it. Order can change freely.
-- Groups are worlds (Sommarängen, Höstskogen, Hamnen, Vinterfjället, Öknen, Månen) that start at the level ids in `WORLDS` in `js/game.js`. A world changes only the drawing, never the rules; levels 1–12 (Sommarängen) keep their look. Within a world, levels get harder; a new world may start easy again.
+- Groups are worlds (Sommarängen, Höstskogen, Savannen, Vinterfjället, Öknen, Månen) that start at the level ids in `WORLDS` in `js/game.js`. A world changes only the drawing, never the rules; levels 1–12 (Sommarängen) keep their look. Within a world, levels get harder; a new world may start easy again.
 - Inventory = exactly the pieces of the solution. Never make a level easier by adding pieces; redesign the map or move the level instead.
 - Level 11 "Långa vägen" (now level 12) must not be changed.
 - A level's main mechanic must be needed (check the verifier's "without …" diagnostics). Decoys must look usable: no blocked tunnel openings or switch exits.

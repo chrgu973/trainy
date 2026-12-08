@@ -347,7 +347,7 @@ const LEVELS = [
     ],
     inv: { straight: 7, curve: 8, cross: 1 },
   },
-  // ---------- Hamnen: bridges, train weight, loading/unloading ----------
+  // ---------- Savannen: bridges, train weight, loading/unloading ----------
   {
     id: 'stalbron',
     name: 'Stålbron',
