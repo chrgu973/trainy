@@ -56,15 +56,15 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Hamnen 21–33
   (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–40 (two trains),
   Månen 41–48 (hardest).
-  Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, not replayed),
+  Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
   candidates in 37 and 1 in 38.
-  40 Turordning (2026-12-08, 8.68, 36 pieces, **not played yet**): built on what made 39 a 4
+  40 Turordning (2026-12-08, 8.68, 36 pieces, rated 3.5, "really fun"): built on what made 39 a 4
   (reasoning about which train goes when). The gates are needed (with them always open it
   takes 20 pieces); 2 solutions that differ in one bend.
-  Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
-  34 Uppför backen (3.95), 35 Över höglandet (5.94), 36 Bergsfrakt (7.43) (numbered 27, 32
+  Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
+  34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
   needed (without it there are more solutions, or the unload station is not needed). The
   human tester gives up on 35 and 36.
@@ -130,23 +130,25 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 |---|---|---|---|
 | 46 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
 | 47 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 48 Ödemarken | 11.2 | **not played yet** | designed to keep its difficulty after obvious deductions |
+| 48 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
+The two-train levels may be that: Vem först? (6.15) got 4 and Turordning (8.68) 3.5, both
+above what the measure predicts, because they ask for reasoning about order and timing.
 
 ## Next steps
-1. **Playtest Ödemarken** (level 48), the hill levels (34, 35, 36) and the two-train levels
-   (37 again, after the redesign, and the new 40 Turordning), and add the ratings to
-   `docs/human-tester.md`.
-   Do not reveal how a new level is built (decoys, traps, solution) before it is played.
+1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
+   `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)
+   before it is played. Most promising way to a 5: two-train levels with order and timing.
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt
    into the solution. The player's own description of what is hard: a wrong choice that is
    only discovered far along (Långa vägen) versus one fixed on the spot (Slalom).
    Then design for it.
 3. **Reorder Månen** (the old Mästare group) by the measure and the ratings (the two 4s are in the
    middle of the group now).
-4. **Ratings from a child** (the target group is 8–12): they may find mechanics harder
+4. **Ratings from a child** (the target group is 8–12), all the more because the adult
+   player's ratings drift lower as they learn the patterns: they may find mechanics harder
    than the adult player, who rated the whole Expert group (now Höstskogen) 1.
 5. Later: rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
    (waves, wind, a hum on the Moon); the user wants the looks first.

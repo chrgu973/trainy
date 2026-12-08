@@ -4,7 +4,9 @@
 //         all coins ("blind steps": how long a search without insight takes)
 // pieces  pieces in the solution
 // decoys  plausible tunnel pairs, switches, load stations or gates the solution never uses
-// Player's ratings so far: score about 4-8 = 3, 9-10 = 4, 11.5 = 3-4 (no level has reached 5).
+// Player's ratings so far: score about 4-8 = 3, 9-10 = 4, 11-11.5 = 3.5 (no level has reached 5).
+// It overrates visible rules (hills: 3.95 and 5.94 got 1 and 1.5) and underrates order and timing
+// between two trains (Vem först? 6.15 got 4, Turordning 8.68 got 3.5).
 // Usage: node tools/difficulty.js [path/to/levels.js] [level numbers or ids, e.g. 12,labyrinten]
 // Large levels can take minutes each.
 const path = require('path');

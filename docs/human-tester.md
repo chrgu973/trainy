@@ -186,22 +186,43 @@ Compared with all 40 ratings (Slalom 1.5, Labyrinten 3.5, Nystanet 3.25):
 Designed for the best measure with an extra rule: with the person-like deductions the
 level must keep at least a third of its blind steps. Result: 9×7 with tunnels, 31 pieces,
 one solution, score 11.2 (blind 317,787, 2 decoys), keeps 36 % after deductions.
-**Not played yet.** Three optimiser rounds all stopped at a score of about 11.5, which the
-player rates 3–4: the measure has never seen a 5, so a real 5 probably needs something it
+Player (2026-12-08): **3.5**, "quite tricky". Like Labyrinten (11.5, 3–4): scores above
+about 11 have so far given 3.5, not 5. Three optimiser rounds all stopped at about 11.5: the measure has never seen a 5, so a real 5 probably needs something it
 does not capture yet (best guess: mistake cost, see the Slalom note above).
 
 ### Two trains (2026-12-07): ratings from the same player
 | Level | Score | Rating | Note |
 |---|---|---|---|
-| 37 Mötet | 4.37 | 1 | had only one coin, so at most 2 stars; redesigned 2026-12-08 with a second coin (score 5.47, not replayed) |
+| 37 Mötet | 4.37 | 1 | had only one coin, so at most 2 stars |
+| 37 Mötet (2 coins) | 5.47 | 2 | 2026-12-08: "maybe a 2", but the player had already seen the one-coin version |
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
-| 40 Turordning | 8.68 | not played yet | 2026-12-08: designed for order and timing between the trains (gates) |
+| 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
 it asks for: which train reaches the shared switch first (the switch sends them to different
 stations in turn), and making the right one slower. Reasoning about timing and order between
-two trains looks like a better way towards a 5 than a bigger search.
+two trains looks like a better way towards a 5 than a bigger search. Turordning (order set by
+gates that the other train opens) points the same way: 3.5 and "really fun", against a
+score that predicts 3.
+
+### Rating drift (noted by the player, 2026-12-08)
+The player is learning to see patterns faster, so ratings may be lower now than at the start
+for the same difficulty. Read the ratings in time order: a 3.5 now may be worth more than a
+3.5 from 2026-12-02, and the calibration of `tools/difficulty.js` (made on the early ratings)
+may drift. Children in the target group start without this experience, so they would likely
+rate the same levels higher.
+
+### Hills (2026-12-08): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| 34 Uppför backen | 3.95 | 1 | easy |
+| 35 Över höglandet | 5.94 | 1.5 | easy |
+| 36 Bergsfrakt | 7.43 | 3 | "a little bit tricky and fun" |
+
+The measure overrates the first two (it would say 3): the climb limit is a visible rule that
+is understood at once, like weight and gates before. Bergsfrakt (climb limit plus loading,
+where the order of loading and climbing matters) fits the scale.
 
 ### Tool
 The calibrated measure is in `tools/difficulty.js` (median of 15 random-order solver runs
