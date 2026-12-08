@@ -190,6 +190,18 @@ one solution, score 11.2 (blind 317,787, 2 decoys), keeps 36 % after deductions.
 player rates 3–4: the measure has never seen a 5, so a real 5 probably needs something it
 does not capture yet (best guess: mistake cost, see the Slalom note above).
 
+### Two trains (2026-12-07): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| 37 Mötet | 4.37 | 1 | had only one coin, so at most 2 stars; redesigned 2026-12-08 with a second coin (score 5.47, not replayed) |
+| 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
+| 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
+
+The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
+it asks for: which train reaches the shared switch first (the switch sends them to different
+stations in turn), and making the right one slower. Reasoning about timing and order between
+two trains looks like a better way towards a 5 than a bigger search.
+
 ### Tool
 The calibrated measure is in `tools/difficulty.js` (median of 15 random-order solver runs
 for blind steps, pieces and plausible decoys from the solution). Use it, not the tester's

@@ -43,9 +43,10 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   in `js/game.js`).
 - **47 levels in five groups**, ordered by difficulty within each group:
   Basics 1–12, Expert 13–20, Godståg 21–36, Två tåg 37–39, Mästare 40–47.
-  Two-train levels (2026-12-07, **not played yet**): 37 Mötet (4.37), 38 Enkelspåret (6.08),
-  39 Vem först? (6.15). Each has one solution with a clearance of at least 1.6 cells between
-  the trains; in 37 and 38 the crash rule removes the only other candidate.
+  Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, not replayed),
+  38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
+  clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
+  candidates in 37 and 1 in 38.
   Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
   27 Uppför backen (3.95), 32 Över höglandet (5.94), 35 Bergsfrakt (7.43). Each has one
   solution, and the climb limit is needed (without it there are more solutions, or the
@@ -119,7 +120,7 @@ The measure has never seen a 5, so a real 5 probably needs something it does not
 
 ## Next steps
 1. **Playtest Ödemarken** (level 47), the hill levels (27, 32, 35) and the two-train levels
-   (37, 38, 39), and add the ratings to
+   (37 again, after the redesign), and add the ratings to
    `docs/human-tester.md`.
    Do not reveal how a new level is built (decoys, traps, solution) before it is played.
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt
