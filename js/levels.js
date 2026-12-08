@@ -35,7 +35,7 @@
 //           station `b` (the first train is red). Both trains leave when Kör is pressed and share the track,
 //           switches and gates. They crash if any of their cars meet; coins count for either train.
 const LEVELS = [
-  // ---------- Basics ----------
+  // ---------- Sommarängen: the basics ----------
   {
     id: 'forsta-resan',
     name: 'Första resan',
@@ -204,7 +204,7 @@ const LEVELS = [
     start: 'E', goal: 'W',
     inv: { straight: 12, curve: 12, cross: 1, woodBridge: 1 },
   },
-  // ---------- Expert: tunnels and switches ----------
+  // ---------- Höstskogen: tunnels and switches ----------
   {
     id: 'tunneln',
     name: 'Tunneln',
@@ -347,7 +347,7 @@ const LEVELS = [
     ],
     inv: { straight: 7, curve: 8, cross: 1 },
   },
-  // ---------- Godståg: bridges, train weight, loading/unloading ----------
+  // ---------- Hamnen: bridges, train weight, loading/unloading ----------
   {
     id: 'stalbron',
     name: 'Stålbron',
@@ -448,30 +448,6 @@ const LEVELS = [
     inv: { straight: 4, curve: 8, woodBridge: 1 },
   },
   {
-    id: 'uppfor-backen',
-    name: 'Uppför backen',
-    tip: 'Högland ligger högre upp, och dit kommer tåget bara i en backe. Tåget väger 5, men loket orkar bara dra 4 uppför!',
-    map: [
-      'A.c.R..',
-      '......B',
-      '...L...',
-      '....R.c',
-      '.......',
-    ],
-    high: [
-      '.....^^',
-      '.....^^',
-      '.....^^',
-      '.....^^',
-      '.......',
-    ],
-    start: 'E', goal: 'S',
-    train: { wagons: 2, load: 2 },
-    ramps: [{ at: [4, 0], up: 'E' }, { at: [4, 3], up: 'E' }],
-    cargo: [{ at: [3, 2], axis: 'NS', kind: 'unload' }],
-    inv: { straight: 5, curve: 3 },
-  },
-  {
     id: 'tunnelfrakt',
     name: 'Tunnelfrakt',
     tip: 'Med en låda är tåget för tungt för träbron. Kanske kan tunneln hjälpa till på vägen tillbaka?',
@@ -547,33 +523,6 @@ const LEVELS = [
     inv: { straight: 7, curve: 10, woodBridge: 1 },
   },
   {
-    id: 'over-hoglandet',
-    name: 'Över höglandet',
-    tip: 'Tåget har tre vagnar och väger redan 4. Uppför orkar loket inte en enda låda till, men nerför går det bra med hur mycket som helst.',
-    map: [
-      '......c..',
-      '...cL....',
-      '.......R.',
-      '..L.R....',
-      'A.#......',
-      '....#...B',
-    ],
-    high: [
-      '..^^^^^..',
-      '..^^^^^..',
-      '..^^^^^..',
-      '.........',
-      '.........',
-      '.........',
-    ],
-    start: 'E', goal: 'N',
-    train: { wagons: 3, load: 0 },
-    deliver: 1,
-    ramps: [{ at: [4, 3], up: 'N' }, { at: [7, 2], up: 'W' }],
-    cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [2, 3], axis: 'EW', kind: 'load' }],
-    inv: { straight: 4, curve: 13 },
-  },
-  {
     id: 'smala-stallet',
     name: 'Smala stället',
     tip: 'Det tunga tåget behöver stålbroar, och du har bara två. Leta efter smala ställen i sjön.',
@@ -608,6 +557,77 @@ const LEVELS = [
     inv: { straight: 11, curve: 12, woodBridge: 2, steelBridge: 2 },
   },
   {
+    id: 'mastarfrakten',
+    name: 'Mästarfrakten',
+    tip: 'Den sista godsbanan! Två floder, två sorters broar och 2 lådor till målet. Lycka till, godstågsmästare!',
+    map: [
+      'A..~..~..',
+      '..T~..~.L',
+      '.c.~.T~..',
+      '...~.c~T.',
+      '...~..~.L',
+      'B..~..~..',
+      '...~..~..',
+    ],
+    start: 'E', goal: 'E',
+    train: { wagons: 2, load: 0 },
+    deliver: 2,
+    cargo: [{ at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
+    inv: { straight: 12, curve: 8, woodBridge: 2, steelBridge: 2 },
+  },
+  // ---------- Vinterfjället: hills ----------
+  {
+    id: 'uppfor-backen',
+    name: 'Uppför backen',
+    tip: 'Högland ligger högre upp, och dit kommer tåget bara i en backe. Tåget väger 5, men loket orkar bara dra 4 uppför!',
+    map: [
+      'A.c.R..',
+      '......B',
+      '...L...',
+      '....R.c',
+      '.......',
+    ],
+    high: [
+      '.....^^',
+      '.....^^',
+      '.....^^',
+      '.....^^',
+      '.......',
+    ],
+    start: 'E', goal: 'S',
+    train: { wagons: 2, load: 2 },
+    ramps: [{ at: [4, 0], up: 'E' }, { at: [4, 3], up: 'E' }],
+    cargo: [{ at: [3, 2], axis: 'NS', kind: 'unload' }],
+    inv: { straight: 5, curve: 3 },
+  },
+  {
+    id: 'over-hoglandet',
+    name: 'Över höglandet',
+    tip: 'Tåget har tre vagnar och väger redan 4. Uppför orkar loket inte en enda låda till, men nerför går det bra med hur mycket som helst.',
+    map: [
+      '......c..',
+      '...cL....',
+      '.......R.',
+      '..L.R....',
+      'A.#......',
+      '....#...B',
+    ],
+    high: [
+      '..^^^^^..',
+      '..^^^^^..',
+      '..^^^^^..',
+      '.........',
+      '.........',
+      '.........',
+    ],
+    start: 'E', goal: 'N',
+    train: { wagons: 3, load: 0 },
+    deliver: 1,
+    ramps: [{ at: [4, 3], up: 'N' }, { at: [7, 2], up: 'W' }],
+    cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [2, 3], axis: 'EW', kind: 'load' }],
+    inv: { straight: 4, curve: 13 },
+  },
+  {
     id: 'bergsfrakt',
     name: 'Bergsfrakt',
     tip: 'Kom ihåg: uppför orkar loket dra högst 4, men nerför går det bra hur tungt som helst.',
@@ -634,26 +654,7 @@ const LEVELS = [
     cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [1, 3], axis: 'NS', kind: 'load' }],
     inv: { straight: 9, curve: 10 },
   },
-  {
-    id: 'mastarfrakten',
-    name: 'Mästarfrakten',
-    tip: 'Den sista godsbanan! Två floder, två sorters broar och 2 lådor till målet. Lycka till, godstågsmästare!',
-    map: [
-      'A..~..~..',
-      '..T~..~.L',
-      '.c.~.T~..',
-      '...~.c~T.',
-      '...~..~.L',
-      'B..~..~..',
-      '...~..~..',
-    ],
-    start: 'E', goal: 'E',
-    train: { wagons: 2, load: 0 },
-    deliver: 2,
-    cargo: [{ at: [8, 1], axis: 'NS', kind: 'load' }, { at: [8, 4], axis: 'NS', kind: 'load' }],
-    inv: { straight: 12, curve: 8, woodBridge: 2, steelBridge: 2 },
-  },
-  // ---------- Två tåg: a red and a blue train run at the same time ----------
+  // ---------- Öknen: a red and a blue train run at the same time ----------
   {
     id: 'motet',
     name: 'Mötet',
@@ -728,7 +729,7 @@ const LEVELS = [
     gates: [{ at: [8, 2], axis: 'NS', lever: [8, 4], leverAxis: 'NS' }, { at: [8, 6], axis: 'EW', lever: [1, 4], leverAxis: 'NS' }],
     inv: { straight: 22, curve: 14 },
   },
-  // ---------- Mästare: every level harder than Långa vägen ----------
+  // ---------- Månen: every level harder than Långa vägen ----------
   {
     id: 'klippvagen',
     name: 'Klippvägen',

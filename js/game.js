@@ -42,11 +42,9 @@ function exitFor(p, entry) {
   return -1;
 }
 
-// ---------- Shop (cosmetic only: nothing here changes how a level is solved) ----------
-// Prices are not tied to the number of coins in the game: new levels just give extra coins.
-// The shop will be remade later.
-// Loco c = [light, mid, dark, cab]; wagon c = wagon palettes repeated along the train;
-// smoke c = [r, g, b] or 'rainbow'; theme c = key in THEMES. The first item of each group is free.
+// ---------- Train look ----------
+// Loco c = [light, mid, dark, cab]; wagons use the wagon palettes in turn along the train.
+// (The shop that let players buy other colours and themes is removed; it will be rebuilt later.)
 const WAGON_PAL = {
   orange: ['#ffd27a', '#f39c12', '#7e5109', '#9c640c'], blue: ['#8cc9f0', '#2e86c1', '#154360', '#1b4f72'],
   green: ['#a9eea0', '#2ecc71', '#145a32', '#1d8348'], yellow: ['#fff3a0', '#f4d03f', '#7d6608', '#9a7d0a'],
@@ -54,69 +52,49 @@ const WAGON_PAL = {
   red: ['#ff9f94', '#e74c3c', '#78281f', '#922b21'], white: ['#ffffff', '#eef1f2', '#99a3a4', '#b3b6b7'],
   gold: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'], silver: ['#ffffff', '#bdc3c7', '#5d6d7e', '#7f8c8d'],
 };
-const SHOP = [
-  { cat: 'loco', title: 'Lok', items: [
-    { id: 'loco-red', name: 'Rött lok', price: 0, c: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'] },
-    { id: 'loco-blue', name: 'Blått lok', price: 3, c: ['#9fd3ff', '#2e86de', '#123e6e', '#1b4f72'] },
-    { id: 'loco-green', name: 'Grönt lok', price: 3, c: ['#a9eea0', '#27ae60', '#0e4d27', '#145a32'] },
-    { id: 'loco-purple', name: 'Lila lok', price: 4, c: ['#e0b8f5', '#8e44ad', '#3d1450', '#4a235a'] },
-    { id: 'loco-gold', name: 'Guldlok', price: 8, c: ['#fff6c2', '#e2b41c', '#7a5a00', '#8a6d10'] },
-    { id: 'loco-black', name: 'Svart lok', price: 4, c: ['#8395a7', '#2c3e50', '#0b0f14', '#1b1b1b'] },
-    { id: 'loco-silver', name: 'Silverlok', price: 4, c: ['#ffffff', '#bdc3c7', '#5d6d7e', '#7f8c8d'] },
-  ] },
-  { cat: 'wagon', title: 'Vagnar', items: [
-    { id: 'wagon-classic', name: 'Orange och blå', price: 0, c: ['orange', 'blue'] },
-    { id: 'wagon-green', name: 'Grön och gul', price: 3, c: ['green', 'yellow'] },
-    { id: 'wagon-pink', name: 'Rosa och lila', price: 3, c: ['pink', 'purple'] },
-    { id: 'wagon-redwhite', name: 'Röd och vit', price: 4, c: ['red', 'white'] },
-    { id: 'wagon-goldsilver', name: 'Guld och silver', price: 4, c: ['gold', 'silver'] },
-    { id: 'wagon-rainbow', name: 'Regnbåge', price: 6, c: ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] },
-  ] },
-  { cat: 'smoke', title: 'Rök', items: [
-    { id: 'smoke-white', name: 'Vit rök', price: 0, c: [255, 255, 255] },
-    { id: 'smoke-pink', name: 'Rosa rök', price: 2, c: [255, 140, 200] },
-    { id: 'smoke-blue', name: 'Blå rök', price: 2, c: [120, 190, 255] },
-    { id: 'smoke-green', name: 'Grön rök', price: 2, c: [130, 225, 140] },
-    { id: 'smoke-yellow', name: 'Gul rök', price: 2, c: [255, 220, 90] },
-    { id: 'smoke-rainbow', name: 'Regnbågsrök', price: 5, c: 'rainbow' },
-  ] },
-  { cat: 'theme', title: 'Tema', items: [
-    { id: 'theme-summer', name: 'Sommar', price: 0, c: 'summer' },
-    { id: 'theme-autumn', name: 'Höst', price: 7, c: 'autumn' },
-    { id: 'theme-winter', name: 'Vinter', price: 10, c: 'winter' },
-  ] },
-];
+const LOOK = { loco: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'], wagons: ['orange', 'blue'], smoke: [255, 255, 255] };
+// The settings of the worlds (only the look changes, never the rules). Besides the colours:
+// tree = how a tree (T) looks, rock = boulder colours, hill = tunnel hill colours, bush =
+// bushes on it, flowers/leaves/shells/pebbles/craters = what lies on free ground, specks =
+// dust instead of grass blades, chasm = water is a glowing crevasse (bridges still go over
+// it), air = what moves above the board, page = background of the page around the board.
+const ROCK_GREY = ['#d5dadd', '#98a2a8', '#5d676d'];
 const THEMES = {
   summer: { ground: ['#a6da72', '#7cbd4d'], blades: ['rgba(60,120,40,.45)', 'rgba(210,240,160,.5)'], flowers: true,
-    water: ['#3f97d8', '#2a6fae'], bank: '#d8c99b', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,250,185,.3)', bevel: ['rgba(255,255,215,.75)', 'rgba(45,80,20,.42)'] },
+    water: ['#3f97d8', '#2a6fae'], bank: '#d8c99b', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,250,185,.3)', bevel: ['rgba(255,255,215,.75)', 'rgba(45,80,20,.42)'],
+    tree: 'round', rock: ROCK_GREY, hill: ['#b5e58a', '#6fb64f', '#3d7a2e'], bush: ['#4f9a3a', '#7cc75a'], air: ['clouds', 'butterflies', 'birds'] },
   autumn: { ground: ['#c7c26a', '#9fa448'], blades: ['rgba(110,100,40,.45)', 'rgba(240,225,150,.5)'], leaves: true,
-    water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'], high: 'rgba(255,240,185,.3)', bevel: ['rgba(255,250,210,.75)', 'rgba(90,70,20,.42)'] },
+    water: ['#3b86c0', '#285f94'], bank: '#cdb98a', canopy: ['#ffd36b', '#e67e22', '#a04000'], high: 'rgba(255,240,185,.3)', bevel: ['rgba(255,250,210,.75)', 'rgba(90,70,20,.42)'],
+    tree: 'round', rock: ROCK_GREY, hill: ['#d9d27e', '#aaa24c', '#6e6a2a'], bush: ['#c0561c', '#f0a04b'], air: ['clouds', 'leaves', 'birds'], page: 'autumn' },
+  coast: { ground: ['#f6e7bd', '#e6cf93'], blades: ['rgba(120,150,70,.5)', 'rgba(255,252,230,.6)'], shells: true,
+    water: ['#38c4d4', '#1679a6'], bank: '#fffaf0', canopy: ['#b9ec7a', '#4caf50', '#1e6b30'], high: 'rgba(255,252,225,.35)', bevel: ['rgba(255,255,235,.8)', 'rgba(120,95,45,.42)'],
+    tree: 'palm', rock: ROCK_GREY, hill: ['#fbedc6', '#e6cc8c', '#b3955a'], bush: ['#7fae4a', '#b5d97a'], air: ['clouds', 'gulls'], page: 'coast' },
   winter: { ground: ['#f7fbff', '#d9e6f0'], blades: ['rgba(150,180,205,.35)', 'rgba(255,255,255,.9)'], snow: true, ice: true,
-    water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'], high: 'rgba(255,255,255,.55)', bevel: ['rgba(255,255,255,.95)', 'rgba(80,105,135,.38)'] },
+    water: ['#5e9ccc', '#33689a'], bank: '#eef4f8', canopy: ['#7fb48a', '#2e6b4a', '#173d2b'], high: 'rgba(255,255,255,.55)', bevel: ['rgba(255,255,255,.95)', 'rgba(80,105,135,.38)'],
+    tree: 'spruce', rock: ROCK_GREY, hill: ['#ffffff', '#e3ecf4', '#9fb3c4'], bush: ['#f4f8fb', '#ffffff'], air: ['clouds', 'snow', 'birds'], page: 'winter' },
+  desert: { ground: ['#f6d49a', '#e0ac68'], blades: ['rgba(150,105,45,.35)', 'rgba(255,245,215,.5)'], pebbles: true,
+    water: ['#3cc0c8', '#1f8fa4'], bank: '#8fbf5a', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,240,200,.3)', bevel: ['rgba(255,245,215,.75)', 'rgba(120,70,20,.42)'],
+    tree: 'cactus', rock: ['#f7c49a', '#d9824f', '#8c4a26'], hill: ['#f9dcaa', '#e0ad6c', '#a8743a'], bush: ['#7a9a3a', '#a6c45a'], air: ['clouds', 'tumbleweed', 'birds'], page: 'desert' },
+  moon: { ground: ['#d4d5db', '#9c9eaa'], blades: ['rgba(70,70,90,.35)', 'rgba(255,255,255,.55)'], craters: true, specks: true, chasm: true,
+    water: ['#2b1f4a', '#0d0a1c'], bank: '#6d6f7c', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,255,255,.28)', bevel: ['rgba(255,255,255,.8)', 'rgba(40,40,60,.45)'],
+    tree: 'dome', rock: ['#e6e6ec', '#a5a6b1', '#575864'], hill: ['#e2e3e8', '#b3b4bf', '#717381'], bush: ['#8c8e9a', '#c9cad2'], air: [], page: 'moon' },
 };
-const shopItem = (id) => SHOP.flatMap((g) => g.items).find((it) => it.id === id);
-const equipped = (cat) => shopItem(save.equipped[cat]) || SHOP.find((g) => g.cat === cat).items[0];
-const theme = () => THEMES[equipped('theme').c];
-function wagonPalette(k) { const list = equipped('wagon').c; return WAGON_PAL[list[(k - 1) % list.length]]; }
-function smokeColor() {
-  const c = equipped('smoke').c;
-  if (c !== 'rainbow') return c;
-  const h = (time * 120) % 360; // hue walks round the rainbow
-  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.72 - 0.28 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
-  return [f(0), f(8), f(4)];
-}
+// The setting of the level on screen: its world (own levels are always in Sommarängen)
+const theme = () => THEMES[(!custom && levelWorld(levelIndex)?.key) || 'summer'];
+const wagonPalette = (k) => WAGON_PAL[LOOK.wagons[(k - 1) % LOOK.wagons.length]];
+const smokeColor = () => LOOK.smoke;
 
 // ---------- Save data ----------
 // Stars are saved per level id, so levels can be reordered without moving anyone's progress.
 // { stars: { [id]: 0..3 }, coins: { [id]: best coins }, open: [ids unlocked by an old save], sound,
-//   spent, owned: [shop item ids], equipped: { loco, wagon, smoke, theme } }
+//   spent: always 0 now (coins spent in the old shop, given back) }
 // Level order of the first save format (stars by position). Never change this list.
 const LEGACY_ORDER = ['forsta-resan', 'runt-hornet', 'slalom', 'over-bron', 'fardiga-spar', 'korsningen',
   'inga-kurvor-kvar', 'sjon', 'skogen', 'snurran', 'langa-vagen', 'mastarbanan', 'tunneln', 'vaxeln', 'bergspasset',
   'korsvaxeln', 'tunnelslingan', 'expertexpressen', 'stalbron', 'smala-stallet', 'avlastning', 'lastplatsen',
   'leverans', 'tung-leverans', 'byte', 'tunnelfrakt', 'vaxelfrakt', 'godsexpressen'];
 
-const newSave = (sound = true) => ({ stars: {}, coins: {}, open: [], sound, spent: 0, owned: [], equipped: {} });
+const newSave = (sound = true) => ({ stars: {}, coins: {}, open: [], sound, spent: 0 });
 // Saves from before the shop have stars but no coins: every level has 2 coins and stars = 1 + coins.
 function coinsFromStars(stars) {
   const coins = {};
@@ -138,6 +116,8 @@ function loadSave() {
     if (s && s.stars && typeof s.stars === 'object') {
       const m = { ...newSave(), ...s };
       if (!s.coins) m.coins = coinsFromStars(m.stars);
+      // The old shop is gone: coins spent there are given back, bought items dropped
+      m.spent = 0; delete m.owned; delete m.equipped;
       return m;
     }
   } catch (e) { /* ignore */ }
@@ -362,7 +342,7 @@ const TUNNEL_COLORS = ['#8e44ad', '#e67e22', '#16a085', '#c0392b'];
 function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 
 // Player-made levels (js/editor.js): null for the built-in levels, otherwise
-// { kind: 'edit' | 'test' | 'play', ... }. They never touch stars or shop coins in `save`.
+// { kind: 'edit' | 'test' | 'play', ... }. They never touch stars or coins in `save`.
 let custom = null;
 
 function loadLevel(i) {
@@ -532,14 +512,12 @@ const trainWeight = (i = 0) => 1 + (trainDefs[i] || train).wagons + currentLoad(
 function showScreen(which) {
   $('gameScreen').classList.toggle('hidden', which !== 'game');
   $('levelScreen').classList.toggle('hidden', which !== 'levels');
-  $('shopScreen').classList.toggle('hidden', which !== 'shop');
   $('mineScreen').classList.toggle('hidden', which !== 'mine');
-  if (which !== 'game') { custom = null; if (mode === 'edit') mode = 'build'; }
+  if (which !== 'game') { custom = null; if (mode === 'edit') mode = 'build'; document.body.dataset.world = ''; }
   // The editor has its own panel in place of the piece panel
   $('panel').classList.toggle('hidden', mode === 'edit');
   $('editPanel').classList.toggle('hidden', mode !== 'edit');
   if (which === 'levels') { buildLevelGrid(); $('levelTitle').textContent = ''; }
-  if (which === 'shop') { buildShop(); $('levelTitle').textContent = ''; }
   if (which === 'mine') { buildMyLevels(); $('levelTitle').textContent = ''; }
 }
 
@@ -602,11 +580,20 @@ function updateUI() {
   }).join('');
 }
 
-// Groups start at these levels (by id, so inserting levels never moves a group boundary)
-const GROUP_START = [['master', 'klippvagen'], ['duo', 'motet'], ['freight', 'stalbron'], ['expert', 'tunneln']];
-function levelGroup(i) {
-  for (const [group, id] of GROUP_START) if (i >= LEVELS.findIndex((lv) => lv.id === id)) return group;
-  return '';
+// Worlds: each group of levels has its own setting (only the drawing changes, never the rules).
+// A world starts at the level with this id (by id, so inserting levels never moves a boundary)
+// and lasts until the next world starts. Levels before the first one are in Sommarängen.
+const WORLDS = [
+  { key: 'autumn', name: 'Höstskogen', start: 'tunneln' },
+  { key: 'coast', name: 'Hamnen', start: 'stalbron' },
+  { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
+  { key: 'desert', name: 'Öknen', start: 'motet' },
+  { key: 'moon', name: 'Månen', start: 'klippvagen' },
+];
+function levelWorld(i) {
+  let w = null;
+  for (const wd of WORLDS) if (i >= LEVELS.findIndex((lv) => lv.id === wd.start)) w = wd;
+  return w;
 }
 
 function buildLevelGrid() {
@@ -616,11 +603,11 @@ function buildLevelGrid() {
   LEVELS.forEach((lv, i) => {
     const b = document.createElement('button');
     const locked = !isUnlocked(i);
-    const group = levelGroup(i);
-    b.className = 'level-btn' + (locked ? ' locked' : '') + (group ? ' ' + group : '');
+    const world = levelWorld(i);
+    b.className = 'level-btn' + (locked ? ' locked' : '') + (world ? ' ' + world.key : '');
     const st = starsFor(i);
     b.innerHTML = `<span class="num">${locked ? '🔒' : i + 1}</span>${lv.name}` +
-      (group ? `<span class="tag">${{ expert: 'Expert', freight: 'Godståg', duo: 'Två tåg', master: 'Mästare' }[group]}</span>` : '') +
+      (world ? `<span class="tag">${world.name}</span>` : '') +
       `<span class="stars">${locked ? '' : '⭐'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     b.disabled = locked;
     b.addEventListener('click', () => { Sound.init(); loadLevel(i); });
@@ -796,103 +783,19 @@ $('btnLevels').addEventListener('click', () => {
   const mine = custom && !$('gameScreen').classList.contains('hidden'); // from an own level, back to "Mina banor"
   stopRun(); hideOverlay(); showScreen(mine ? 'mine' : 'levels');
 });
-$('btnShop').addEventListener('click', () => { Sound.init(); showScreen('shop'); });
-$('btnShopBack').addEventListener('click', () => showScreen('levels'));
 $('btnSound').addEventListener('click', () => {
   save.sound = !save.sound; writeSave();
   $('btnSound').textContent = save.sound ? '🔊' : '🔇';
 });
 $('btnReset').addEventListener('click', () => {
   showOverlay({
-    icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor, mynt, köp och upplåsta banor försvinner.',
+    icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor, mynt och upplåsta banor försvinner.',
     buttons: [
       { label: 'Nej', alt: true, onClick: () => {} },
       { label: 'Ja, börja om', onClick: () => { save = newSave(save.sound); writeSave(); invalidateGraphics(); buildLevelGrid(); } },
     ],
   });
 });
-
-// ---------- Shop screen ----------
-function buildShop() {
-  $('shopWallet').innerHTML = `${COIN} ${balance()} mynt`;
-  const list = $('shopList');
-  list.innerHTML = '';
-  for (const group of SHOP) {
-    const h = document.createElement('h3');
-    h.textContent = group.title;
-    const grid = document.createElement('div');
-    grid.className = 'shop-grid';
-    for (const it of group.items) {
-      const owned = it.price === 0 || save.owned.includes(it.id);
-      const active = equipped(group.cat).id === it.id;
-      const card = document.createElement('div');
-      card.className = 'shop-item' + (active ? ' active' : '');
-      const cv = document.createElement('canvas');
-      cv.width = 240; cv.height = 150;
-      drawShopPreview(cv.getContext('2d'), group.cat, it);
-      const name = document.createElement('div');
-      name.className = 'shop-name';
-      name.textContent = it.name;
-      const b = document.createElement('button');
-      if (active) { b.textContent = '✓ Vald'; b.disabled = true; b.className = 'chosen'; }
-      else if (owned) { b.textContent = 'Använd'; b.className = 'use'; }
-      else { b.innerHTML = `Köp ${COIN} ${it.price}`; b.className = 'buy'; b.disabled = balance() < it.price; }
-      b.addEventListener('click', () => {
-        if (!owned) {
-          if (balance() < it.price) return;
-          save.owned.push(it.id);
-          save.spent += it.price;
-          Sound.coin();
-        } else Sound.place();
-        save.equipped[group.cat] = it.id;
-        writeSave();
-        invalidateGraphics(); // themes change the cached ground
-        buildShop();
-      });
-      card.append(cv, name, b);
-      grid.appendChild(card);
-    }
-    list.append(h, grid);
-  }
-}
-
-// Small picture of a shop item, drawn with the same code as the game
-function drawShopPreview(g, cat, it) {
-  const W = 240, H = 150, s = 120;
-  const th = cat === 'theme' ? THEMES[it.c] : THEMES.summer;
-  const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, th.ground[0]); grad.addColorStop(1, th.ground[1]);
-  g.fillStyle = grad; g.fillRect(0, 0, W, H);
-  if (cat === 'theme') {
-    const wg = g.createLinearGradient(0, 80, 0, H);
-    wg.addColorStop(0, th.water[0]); wg.addColorStop(1, th.water[1]);
-    g.fillStyle = wg; g.fillRect(0, 95, W, H - 95);
-    g.fillStyle = th.bank; g.fillRect(0, 95, W, 4);
-    if (th.leaves) for (let k = 0; k < 8; k++) { g.fillStyle = ['#d35400', '#e67e22', '#c0392b', '#f1c40f'][k % 4]; g.beginPath(); g.ellipse(20 + k * 27, 70 + (k % 3) * 8, 6, 3, k, 0, 7); g.fill(); }
-    if (th.flowers) for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#fff' : '#f7dc6f'; g.beginPath(); g.arc(30 + k * 45, 75 + (k % 2) * 10, 4, 0, 7); g.fill(); }
-    if (th.ice) { g.fillStyle = 'rgba(235,245,255,.6)'; g.beginPath(); g.ellipse(70, 120, 22, 8, 0.2, 0, 7); g.fill(); g.beginPath(); g.ellipse(170, 130, 18, 6, -0.3, 0, 7); g.fill(); }
-    drawCanopy(g, 0.3, 10, -5, 85, th);
-    drawCanopy(g, 0.7, 140, -15, 90, th);
-    return;
-  }
-  // a short piece of track under the train
-  g.fillStyle = 'rgba(120,100,70,.35)'; g.fillRect(0, H / 2 - 22, W, 44);
-  g.strokeStyle = '#59646c'; g.lineWidth = 4;
-  for (const y of [H / 2 - 12, H / 2 + 12]) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-  const loco = cat === 'loco' ? it.c : equipped('loco').c;
-  if (cat === 'wagon') {
-    const n = Math.min(3, it.c.length + 1);
-    for (let k = 0; k < n; k++) drawCarAt(g, 200 - k * 80, H / 2, 0, s, 'wagon', WAGON_PAL[it.c[k % it.c.length]]);
-    return;
-  }
-  drawCarAt(g, cat === 'smoke' ? 80 : 120, H / 2, 0, cat === 'smoke' ? 160 : 200, 'loco', loco);
-  if (cat === 'smoke') {
-    for (let k = 0; k < 5; k++) {
-      const rgb = it.c === 'rainbow' ? [[255, 120, 120], [255, 200, 90], [140, 230, 120], [110, 180, 255], [200, 140, 255]][k] : it.c;
-      drawPuff(g, 135 + k * 22, H / 2 - 14 - k * 13, 13 + k * 3.5, 1 - k * 0.12, rgb);
-    }
-  }
-}
 
 // ---------- Simulation ----------
 // Builds the whole run before it is animated. Each train moves on one piece of track at a time,
@@ -1179,7 +1082,7 @@ function finishRun() {
   updateUI();
   const r = run;
   if (r.result === 'win' && custom) {
-    customWin(r); // js/editor.js: player-made levels never pay shop coins
+    customWin(r); // js/editor.js: player-made levels never pay coins
   } else if (r.result === 'win') {
     const stars = Math.min(3, 1 + r.coinsTaken.size);
     save.stars[L.id] = Math.max(starsFor(levelIndex), stars);
@@ -1187,7 +1090,7 @@ function finishRun() {
     const fresh = Math.max(0, got - before);
     save.coins[L.id] = Math.max(before, got);
     writeSave();
-    const extra = fresh ? `+${fresh} ${fresh === 1 ? 'nytt mynt' : 'nya mynt'} till butiken!` :
+    const extra = fresh ? `+${fresh} ${fresh === 1 ? 'nytt mynt' : 'nya mynt'}!` :
       got ? 'Mynten på den här banan har du redan tagit.' : '';
     const last = levelIndex === LEVELS.length - 1;
     const text = stars === 3 ? 'Alla mynt! Perfekt resa!' :
@@ -1649,6 +1552,7 @@ function buildBackground() {
   g.scale(dpr, dpr);
   const W = cols * s, H = rows * s;
   const th = theme();
+  document.body.dataset.world = th.page || ''; // the page around the board matches the world
   const grad = g.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, th.ground[0]); grad.addColorStop(1, th.ground[1]);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
@@ -1660,6 +1564,11 @@ function buildBackground() {
     g.lineWidth = Math.max(1, s * 0.014); g.lineCap = 'round';
     for (let k = 0; k < 16; k++) {
       const x = px + r() * s, y = py + r() * s, h = s * (0.03 + r() * 0.04);
+      if (th.specks) { // moon dust: small grains instead of grass
+        g.fillStyle = r() < 0.5 ? th.blades[0] : th.blades[1]; r();
+        g.beginPath(); g.arc(x, y, h * 0.22, 0, 7); g.fill();
+        continue;
+      }
       g.strokeStyle = r() < 0.5 ? th.blades[0] : th.blades[1];
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
@@ -1673,8 +1582,11 @@ function buildBackground() {
     const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
     if (free && th.leaves) drawLeaves(g, c, px, py, s);
     else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
+    else if (free && th.shells && c.seed > 0.6) drawShell(g, c, px, py, s);
+    else if (free && th.pebbles) drawPebbles(g, c, px, py, s);
+    else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
     if (c.terrain === 'rock') drawRock(g, c, px, py, s);
-    if (c.terrain === 'tree') drawTreeBase(g, px, py, s);
+    if (c.terrain === 'tree') drawTreeBase(g, c, px, py, s);
     if (c.portal) {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
@@ -1801,6 +1713,57 @@ function drawLeaves(g, c, px, py, s) {
   }
 }
 
+// Hamnen: a shell or a starfish in the sand
+function drawShell(g, c, px, py, s) {
+  const x = px + s * (0.2 + c.seed * 0.6), y = py + s * (0.2 + hash(c.seed * 9) * 0.6);
+  g.save(); g.translate(x, y); g.rotate(hash(c.seed * 3) * 6);
+  if (c.seed > 0.86) {
+    g.fillStyle = '#f39c5a';
+    g.beginPath();
+    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5, rr = (k % 2 ? 0.022 : 0.058) * s; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    g.closePath(); g.fill();
+  } else {
+    g.fillStyle = c.seed > 0.73 ? '#fbdde4' : '#ffffff';
+    g.beginPath(); g.moveTo(0, s * 0.03); g.arc(0, s * 0.03, s * 0.055, Math.PI * 1.2, Math.PI * 1.8); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(160,120,100,.5)'; g.lineWidth = Math.max(1, s * 0.008);
+    for (let k = -2; k <= 2; k++) {
+      const a = Math.PI * 1.5 + k * 0.12;
+      g.beginPath(); g.moveTo(0, s * 0.03); g.lineTo(Math.cos(a) * s * 0.055, s * 0.03 + Math.sin(a) * s * 0.055); g.stroke();
+    }
+  }
+  g.restore();
+}
+
+// Öknen: small pebbles, now and then a dry bush
+function drawPebbles(g, c, px, py, s) {
+  const r = rng(c.seed + 0.6);
+  if (c.seed > 0.78) {
+    const x = px + s * (0.25 + r() * 0.5), y = py + s * (0.25 + r() * 0.5);
+    g.strokeStyle = '#8a7a3a'; g.lineWidth = Math.max(1, s * 0.012); g.lineCap = 'round';
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI * (1.1 + k * 0.1);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * s * 0.08, y + Math.sin(a) * s * 0.07); g.stroke();
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const x = px + s * (0.1 + r() * 0.8), y = py + s * (0.1 + r() * 0.8), rr = s * (0.015 + r() * 0.015);
+    g.fillStyle = 'rgba(90,50,20,.2)'; g.beginPath(); g.ellipse(x + rr * 0.4, y + rr * 0.5, rr, rr * 0.8, 0, 0, 7); g.fill();
+    g.fillStyle = r() < 0.5 ? '#c98d5a' : '#e8c79c'; g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, 0, 0, 7); g.fill();
+  }
+}
+
+// Månen: a crater, lit from the top-left (so its far wall at the bottom-right is bright)
+function drawCrater(g, c, px, py, s) {
+  const r = rng(c.seed + 0.8), R = s * (0.08 + r() * 0.12);
+  const x = px + s * 0.5 + (r() - 0.5) * (s - 2.6 * R), y = py + s * 0.5 + (r() - 0.5) * (s - 2.6 * R);
+  g.fillStyle = 'rgba(255,255,255,.35)';
+  g.beginPath(); g.ellipse(x - R * 0.08, y - R * 0.1, R * 1.18, R * 1.08, 0, 0, 7); g.fill();
+  const gr = g.createLinearGradient(x - R, y - R, x + R, y + R);
+  gr.addColorStop(0, 'rgba(60,60,80,.45)'); gr.addColorStop(0.6, 'rgba(120,120,135,.2)'); gr.addColorStop(1, 'rgba(255,255,255,.4)');
+  g.fillStyle = gr;
+  g.beginPath(); g.ellipse(x, y, R, R * 0.9, 0, 0, 7); g.fill();
+}
+
 function drawFlower(g, c, px, py, s) {
   const fx = px + s * (0.2 + c.seed * 0.6), fy = py + s * (0.2 + hash(c.seed * 9) * 0.6);
   g.fillStyle = 'rgba(0,0,0,.15)';
@@ -1821,6 +1784,18 @@ function drawWaterBase(g, c, px, py, s) {
   const grad = g.createLinearGradient(px, py, px + s, py + s);
   grad.addColorStop(0, th.water[0]); grad.addColorStop(1, th.water[1]);
   g.fillStyle = grad; g.fillRect(px, py, s, s);
+  if (th.chasm) {
+    // a deep crevasse: crystals glow far down in the dark
+    const r = rng(c.seed + 0.7);
+    for (let k = 0; k < 3; k++) {
+      const x = px + s * (0.2 + r() * 0.6), y = py + s * (0.2 + r() * 0.6), rr = s * (0.04 + r() * 0.04);
+      const cg = g.createRadialGradient(x, y, 0, x, y, rr * 3);
+      cg.addColorStop(0, 'rgba(170,120,255,.55)'); cg.addColorStop(1, 'rgba(120,80,255,0)');
+      g.fillStyle = cg; g.fillRect(x - rr * 3, y - rr * 3, rr * 6, rr * 6);
+      g.fillStyle = k % 2 ? '#b99cff' : '#7fe0ff';
+      g.beginPath(); g.moveTo(x, y - rr); g.lineTo(x + rr * 0.5, y); g.lineTo(x, y + rr); g.lineTo(x - rr * 0.5, y); g.closePath(); g.fill();
+    }
+  }
   if (th.ice) {
     // a few thin ice floes (it is still water: only bridges can be built here)
     const r = rng(c.seed + 0.7);
@@ -1856,7 +1831,8 @@ function drawBoulder(g, x, y, rx, ry, s) {
   g.fillStyle = 'rgba(0,0,0,.25)';
   g.beginPath(); g.ellipse(x + s * SH.x * 1.4, y + s * SH.y * 1.4, rx, ry * 0.9, 0, 0, 7); g.fill();
   const grad = g.createRadialGradient(x - rx * 0.4, y - ry * 0.5, rx * 0.1, x, y, rx * 1.1);
-  grad.addColorStop(0, '#d5dadd'); grad.addColorStop(0.5, '#98a2a8'); grad.addColorStop(1, '#5d676d');
+  const rc = theme().rock;
+  grad.addColorStop(0, rc[0]); grad.addColorStop(0.5, rc[1]); grad.addColorStop(1, rc[2]);
   g.fillStyle = grad;
   g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
   g.strokeStyle = 'rgba(60,65,70,.35)'; g.lineWidth = Math.max(1, s * 0.012);
@@ -1876,21 +1852,174 @@ function drawRock(g, c, px, py, s) {
   }
 }
 
-function drawTreeBase(g, px, py, s) {
+function drawTreeBase(g, c, px, py, s) {
+  const kind = theme().tree;
+  if (kind === 'palm') {            // shadow of the trunk and the crown
+    g.fillStyle = 'rgba(0,0,0,.2)';
+    g.beginPath(); g.ellipse(px + s * 0.68, py + s * 0.6, s * 0.3, s * 0.22, 0.3, 0, 7); g.fill();
+    return;
+  }
+  if (kind === 'cactus') {          // shadow of a standing cactus, thrown to the bottom-right
+    g.save(); g.translate(px + s * 0.5, py + s * 0.8); g.rotate(-0.85);
+    g.fillStyle = 'rgba(0,0,0,.2)';
+    roundRectPath(g, -s * 0.07, -s * 0.02, s * 0.14, s * 0.6, s * 0.07); g.fill();
+    g.restore();
+    return;
+  }
+  if (kind === 'dome') {            // shadow and the metal ring the dome stands on
+    g.fillStyle = 'rgba(0,0,0,.25)';
+    g.beginPath(); g.ellipse(px + s * 0.56, py + s * 0.58, s * 0.36, s * 0.33, 0, 0, 7); g.fill();
+    g.fillStyle = '#8d93a0';
+    g.beginPath(); g.arc(px + s * 0.5, py + s * 0.5, s * 0.36, 0, 7); g.fill();
+    g.fillStyle = '#c4c9d3';
+    g.beginPath(); g.arc(px + s * 0.5, py + s * 0.5, s * 0.33, 0, 7); g.fill();
+    return;
+  }
   g.fillStyle = 'rgba(0,0,0,.25)';
   g.beginPath(); g.ellipse(px + s * 0.6, py + s * 0.62, s * 0.38, s * 0.3, 0.3, 0, 7); g.fill();
+  if (kind === 'spruce') return;    // the trunk is hidden under the branches
   const grad = g.createLinearGradient(px + s * 0.44, 0, px + s * 0.56, 0);
   grad.addColorStop(0, '#9b6b43'); grad.addColorStop(1, '#5a3a1f');
   g.fillStyle = grad;
   g.fillRect(px + s * 0.45, py + s * 0.45, s * 0.1, s * 0.3);
 }
 
-// Tree canopy is drawn above everything on the ground so it looks tall; it sways a little
+// Tree top is drawn above everything on the ground so it looks tall; it sways a little
 function drawTreeTop(c, px, py) {
-  drawCanopy(ctx, c.seed, px, py, CS, theme(), true);
+  const th = theme();
+  if (th.tree === 'spruce') drawSpruce(ctx, c.seed, px, py, CS, th);
+  else if (th.tree === 'palm') drawPalm(ctx, c.seed, px, py, CS, th);
+  else if (th.tree === 'cactus') drawCactus(ctx, c.seed, px, py, CS);
+  else if (th.tree === 'dome') drawDome(ctx, c.seed, px, py, CS);
+  else drawCanopy(ctx, c.seed, px, py, CS, th, true);
 }
 
-// Tree canopy on any canvas (also used for the theme previews in the shop)
+// Spruce seen from above: three layers of branches with jagged edges, each a little higher
+// (and so a little nearer the light), with snow on the lit side
+function drawSpruce(g, seed, px, py, s, th) {
+  const sx = Math.sin(time * 1.1 + seed * 20) * 0.01 * s;
+  const cx = px + s * 0.5, cy = py + s * 0.47;
+  [0.4, 0.29, 0.17].forEach((R, i) => {
+    const x = cx + sx * (i + 1) - i * s * 0.025, y = cy - i * s * 0.035, n = 13, rot = seed * 7 + i;
+    const rad = R * s;
+    const shape = () => {
+      g.beginPath();
+      for (let k = 0; k < n * 2; k++) {
+        const a = rot + k * Math.PI / n, rr = (k % 2 ? 0.8 : 1) * rad;
+        g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      g.closePath();
+    };
+    g.fillStyle = 'rgba(0,0,0,.18)';
+    g.save(); g.translate(s * 0.025, s * 0.035); shape(); g.fill(); g.restore();
+    const gr = g.createRadialGradient(x - rad * 0.3, y - rad * 0.35, rad * 0.1, x, y, rad);
+    gr.addColorStop(0, th.canopy[0]); gr.addColorStop(0.55, th.canopy[1]); gr.addColorStop(1, th.canopy[2]);
+    shape(); g.fillStyle = gr; g.fill();
+    if (th.snow) {
+      g.save(); shape(); g.clip();
+      g.fillStyle = 'rgba(250,252,255,.9)';
+      g.beginPath(); g.ellipse(x - rad * 0.4, y - rad * 0.45, rad * 0.75, rad * 0.55, -0.6, 0, 7); g.fill();
+      g.restore();
+    }
+  });
+}
+
+// Palm: a curved trunk (seen a little from the side) and a crown of fronds that sway in the
+// sea breeze
+function drawPalm(g, seed, px, py, s, th) {
+  const sway = Math.sin(time * 1.3 + seed * 20) * 0.03;
+  const bx = px + s * 0.42, by = py + s * 0.84, kx = px + s * 0.4, ky = py + s * 0.58;
+  const tx = px + s * (0.56 + sway), ty = py + s * 0.4;
+  g.strokeStyle = '#8a6239'; g.lineWidth = s * 0.085; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(kx, ky, tx, ty); g.stroke();
+  g.strokeStyle = '#b48a58'; g.lineWidth = s * 0.03;
+  for (let k = 1; k < 6; k++) {   // rings on the trunk
+    const t = k / 6, u = 1 - t;
+    const x = u * u * bx + 2 * t * u * kx + t * t * tx, y = u * u * by + 2 * t * u * ky + t * t * ty;
+    g.beginPath(); g.moveTo(x - s * 0.03, y); g.lineTo(x + s * 0.03, y); g.stroke();
+  }
+  const r = rng(seed + 0.4), n = 7, a0 = r() * 6;
+  for (let k = 0; k < n; k++) {
+    const a = a0 + k * Math.PI * 2 / n + Math.sin(time * 1.7 + k + seed * 9) * 0.05;
+    const L = s * (0.38 + r() * 0.06), ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.85;
+    const nx = -Math.sin(a) * s * 0.09, ny = Math.cos(a) * s * 0.09;
+    const mx = (tx + ex) / 2, my = (ty + ey) / 2 + s * 0.03;
+    const gr = g.createLinearGradient(tx, ty, ex, ey);
+    gr.addColorStop(0, th.canopy[2]); gr.addColorStop(0.4, th.canopy[1]); gr.addColorStop(1, th.canopy[0]);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(tx, ty);
+    g.quadraticCurveTo(mx + nx, my + ny, ex, ey);
+    g.quadraticCurveTo(mx - nx, my - ny, tx, ty);
+    g.fill();
+    g.strokeStyle = 'rgba(20,70,25,.55)'; g.lineWidth = Math.max(1, s * 0.01);
+    g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+  }
+  g.fillStyle = '#6b4423';
+  for (const [ox, oy] of [[-0.03, 0.02], [0.03, 0.03], [0, -0.02]]) { g.beginPath(); g.arc(tx + ox * s, ty + oy * s, s * 0.035, 0, 7); g.fill(); }
+}
+
+// Saguaro cactus standing up (seen a little from the side, like the station houses)
+function drawCactus(g, seed, px, py, s) {
+  const f = seed > 0.5 ? -1 : 1, cx = px + s * 0.5;
+  const body = g.createLinearGradient(cx - s * 0.2, 0, cx + s * 0.2, 0);
+  body.addColorStop(0, '#9be08a'); body.addColorStop(0.45, '#4ea44a'); body.addColorStop(1, '#2b6e2f');
+  const limb = (x, y, w, h) => {
+    roundRectPath(g, x, y, w, h, Math.min(w, h) / 2);
+    g.fillStyle = body; g.fill();
+    g.strokeStyle = 'rgba(20,60,20,.45)'; g.lineWidth = Math.max(1, s * 0.012); g.stroke();
+  };
+  // two arms: out from the body, then up (mirrored for half of the cacti)
+  const arm = (side, y0, top, len) => {
+    const x = side < 0 ? cx - len : cx;
+    limb(x, y0, len, s * 0.09);
+    limb(side < 0 ? cx - len : cx + len - s * 0.085, top, s * 0.085, y0 - top + s * 0.09);
+  };
+  arm(-f, py + s * 0.5, py + s * 0.3, s * 0.2);
+  arm(f, py + s * 0.4, py + s * 0.22, s * 0.18);
+  limb(cx - s * 0.08, py + s * 0.12, s * 0.16, s * 0.7);
+  g.strokeStyle = 'rgba(20,60,20,.35)'; g.lineWidth = Math.max(1, s * 0.01);
+  for (const dx of [-0.035, 0.035]) { g.beginPath(); g.moveTo(cx + dx * s, py + s * 0.18); g.lineTo(cx + dx * s, py + s * 0.78); g.stroke(); }
+  g.fillStyle = 'rgba(255,255,230,.8)';
+  for (let k = 0; k < 7; k++) { g.beginPath(); g.arc(cx + (k % 2 ? 0.055 : -0.055) * s, py + s * (0.22 + k * 0.08), s * 0.008, 0, 7); g.fill(); }
+  if (seed > 0.3) { // a flower on top
+    g.fillStyle = seed > 0.65 ? '#ff6f91' : '#ffd166';
+    g.beginPath(); g.arc(cx, py + s * 0.13, s * 0.035, 0, 7); g.fill();
+  }
+}
+
+// Moon base: a glass dome with a small tree inside (or a radar dish that turns slowly);
+// a light blinks beside it
+function drawDome(g, seed, px, py, s) {
+  const cx = px + s * 0.5, cy = py + s * 0.5;
+  if (seed > 0.62) {
+    g.save(); g.translate(cx, cy);
+    g.fillStyle = '#6c7280'; g.fillRect(-s * 0.04, -s * 0.04, s * 0.08, s * 0.08);
+    g.rotate(time * 0.4 + seed * 10);
+    const dg = g.createRadialGradient(-s * 0.08, -s * 0.06, s * 0.02, 0, 0, s * 0.3);
+    dg.addColorStop(0, '#ffffff'); dg.addColorStop(1, '#a9afbb');
+    g.fillStyle = dg;
+    g.beginPath(); g.ellipse(0, 0, s * 0.3, s * 0.2, 0, 0, 7); g.fill();
+    g.strokeStyle = '#7d8492'; g.lineWidth = Math.max(1, s * 0.015); g.stroke();
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 0.2, 0); g.stroke();
+    g.fillStyle = '#5d6370'; g.beginPath(); g.arc(s * 0.2, 0, s * 0.03, 0, 7); g.fill();
+    g.restore();
+  } else {
+    drawCanopy(g, seed, px + s * 0.2, py + s * 0.2, s * 0.6, THEMES.summer, true);
+    const gl = g.createRadialGradient(cx - s * 0.12, cy - s * 0.14, s * 0.02, cx, cy, s * 0.33);
+    gl.addColorStop(0, 'rgba(255,255,255,.75)'); gl.addColorStop(0.35, 'rgba(200,235,255,.3)'); gl.addColorStop(1, 'rgba(120,170,220,.45)');
+    g.fillStyle = gl;
+    g.beginPath(); g.arc(cx, cy, s * 0.33, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = Math.max(1, s * 0.012);
+    g.beginPath(); g.arc(cx, cy, s * 0.33, 0, 7); g.moveTo(cx - s * 0.33, cy); g.lineTo(cx + s * 0.33, cy);
+    g.moveTo(cx, cy - s * 0.33); g.lineTo(cx, cy + s * 0.33); g.stroke();
+  }
+  const on = (time + seed * 3) % 1.6 < 0.25;
+  g.fillStyle = on ? '#ff5050' : '#7a2a2a';
+  g.beginPath(); g.arc(cx + s * 0.26, cy - s * 0.26, s * 0.03, 0, 7); g.fill();
+  if (on) { g.fillStyle = 'rgba(255,80,80,.3)'; g.beginPath(); g.arc(cx + s * 0.26, cy - s * 0.26, s * 0.08, 0, 7); g.fill(); }
+}
+
+// Tree canopy on any canvas
 function drawCanopy(g, seed, px, py, s, th, sway = false) {
   const r = rng(seed + 0.9);
   const blobs = [[0.5, 0.4, 0.3], [0.36 + r() * 0.06, 0.48, 0.18], [0.62, 0.32 + r() * 0.06, 0.18]];
@@ -1914,6 +2043,7 @@ function drawCanopy(g, seed, px, py, s, th, sway = false) {
 // ----- Animated water surface -----
 function drawWaterShine() {
   const s = CS;
+  if (theme().chasm) { drawChasmGlow(); return; }
   ctx.save();
   ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = Math.max(1.5, s * 0.02); ctx.lineCap = 'round';
   for (const c of cells) {
@@ -1942,6 +2072,20 @@ function drawWaterShine() {
     }
   }
   ctx.restore();
+}
+
+// Månen: the crystals down in the crevasses twinkle
+function drawChasmGlow() {
+  const s = CS;
+  for (const c of cells) {
+    if (c.terrain !== 'water') continue;
+    for (let k = 0; k < 4; k++) {
+      const h = hash(c.seed * 17 + k), a = 0.5 + 0.5 * Math.sin(time * (1.5 + h * 2) + h * 40);
+      const x = c.x * s + s * (0.15 + hash(c.seed * 5 + k) * 0.7), y = c.y * s + s * (0.15 + hash(c.seed * 7 + k) * 0.7);
+      ctx.fillStyle = `rgba(230,220,255,${(0.8 * a * a).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.012 * (1 + a), 0, 7); ctx.fill();
+    }
+  }
 }
 
 // ----- Stations -----
@@ -2353,7 +2497,7 @@ function drawTunnelPortal(g, px, py, s, side, color) {
   g.save(); g.translate(shx, shy); hill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fill(); g.restore();
 
   // Hill top: lit from the top-left, darker towards the foot
-  const col = th.snow ? ['#ffffff', '#e3ecf4', '#9fb3c4'] : ['#b5e58a', '#6fb64f', '#3d7a2e'];
+  const col = th.hill;
   hill();
   const hg = g.createRadialGradient(lx * 0.7, -0.12 + ly * 0.7, 0.03, 0, -0.08, 0.62);
   hg.addColorStop(0, col[0]); hg.addColorStop(0.55, col[1]); hg.addColorStop(1, col[2]);
@@ -2363,9 +2507,9 @@ function drawTunnelPortal(g, px, py, s, side, color) {
   for (const [bx, by, br] of [[-0.24, -0.22, 0.07], [0.27, -0.12, 0.06], [0.04, -0.36, 0.05]]) {
     g.fillStyle = 'rgba(0,0,0,.2)';
     g.beginPath(); g.arc(bx + shx * 0.4, by + shy * 0.4, br, 0, 7); g.fill();
-    g.fillStyle = th.snow ? '#f4f8fb' : '#4f9a3a';
+    g.fillStyle = th.bush[0];
     g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill();
-    g.fillStyle = th.snow ? '#ffffff' : '#7cc75a';
+    g.fillStyle = th.bush[1];
     g.beginPath(); g.arc(bx + lx * 0.08, by + ly * 0.08, br * 0.5, 0, 7); g.fill();
   }
   g.fillStyle = '#9e978c';
@@ -2461,7 +2605,7 @@ function drawCoin(cx, cy, k) {
 
 // ----- Train -----
 // One car (locomotive or wagon) centred at (x, y) on canvas g, heading ang, cell size s.
-// pal = [light, mid, dark, trim] colours from the shop.
+// pal = [light, mid, dark, trim] colours (LOOK or TRAIN_LOOKS).
 // fx (optional) = { roll, lean, tip, tipSide }: roll = distance travelled (turns the wheels),
 // lean = -1..1 in curves, tip = 0..1 when the car falls over after a crash.
 function drawCarAt(g, x, y, ang, s, kind, pal, loaded = false, fx = null) {
@@ -2677,7 +2821,7 @@ function drawTrain(i) {
   const tr = run ? run.trains[i] : idlePlan(td);
   const rb = rollBack(tr);
   const d = tr.dist - rb.back;
-  // With two trains each has its own colour (stations in the same colour); otherwise the shop's
+  // With two trains each has its own colour (stations in the same colour)
   const look = multi() ? TRAIN_LOOKS[i] : null;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
@@ -2691,7 +2835,7 @@ function drawTrain(i) {
   // After a bridge collapse the locomotive sinks
   const sinking = run && run.ended && tr.sink;
   if (sinking) ctx.globalAlpha = Math.max(0, 1 - run.endT / 0.7);
-  drawCar(tr, d, 'loco', look ? look.loco : equipped('loco').c, false, 0, rb.spin);
+  drawCar(tr, d, 'loco', look ? look.loco : LOOK.loco, false, 0, rb.spin);
   ctx.restore();
   const pose = poseAt(tr, d);
   badgePoses.push({ i, x: pose.x, y: pose.y, hidden: pose.hidden || sinking });
@@ -2734,14 +2878,93 @@ function drawCrashStar(x, y, t) {
   ctx.restore();
 }
 
-// ----- Life on the map: cloud shadows, butterflies and birds (decoration only) -----
+// ----- Life on the map: cloud shadows, butterflies, birds and so on (decoration only) -----
+// What moves depends on the world (theme().air).
+// Höstskogen: leaves drifting down and tumbling
+function drawFallingLeaves(W, H, s) {
+  const cols4 = ['#d35400', '#e67e22', '#c0392b', '#f1c40f'];
+  const n = Math.max(3, Math.round(cols * rows / 10));
+  for (let i = 0; i < n; i++) {
+    const sp = 0.25 + hash(i * 3.1) * 0.2, life = (H + 2 * s) / (sp * s);
+    const t = (time + hash(i * 7.7) * life) % life;
+    const y = -s + t * sp * s, x = hash(i * 1.3) * W + Math.sin(t * 1.4 + i) * s * 0.4 + t * s * 0.1;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + i);
+    ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.sin(t * 3 + i)));
+    ctx.fillStyle = cols4[i % 4];
+    ctx.beginPath(); ctx.ellipse(0, 0, s * 0.05, s * 0.025, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Vinterfjället: snow falling slowly, drifting with the wind
+function drawSnowfall(W, H, s) {
+  const n = Math.round(cols * rows * 0.9);
+  for (let i = 0; i < n; i++) {
+    const sp = 0.35 + hash(i * 3.3) * 0.35, life = (H + s) / (sp * s);
+    const t = (time + hash(i * 5.9) * life) % life;
+    const y = -s * 0.5 + t * sp * s, x = (hash(i * 1.7) * (W + s) + t * s * 0.15 + Math.sin(t * 1.1 + i) * s * 0.15) % (W + s);
+    const r = s * (0.012 + hash(i * 9.1) * 0.016);
+    ctx.fillStyle = 'rgba(120,140,170,.25)'; ctx.beginPath(); ctx.arc(x + s * 0.05, y + s * 0.07, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+}
+
+// Hamnen: seagulls gliding in wide circles, now and then a flap of the wings
+function drawGulls(W, H, s) {
+  for (let i = 0; i < 2; i++) {
+    const a = time * (0.22 + i * 0.07) + i * 2.5, dir = i ? -1 : 1;
+    const x = W * 0.5 + Math.cos(a * dir) * W * 0.38, y = H * 0.5 + Math.sin(a * dir) * H * 0.34;
+    const heading = a * dir + dir * Math.PI / 2;
+    const flap = Math.max(0, Math.sin(time * 9 + i * 3)) * (Math.sin(time * 0.7 + i) > 0.3 ? 1 : 0);
+    for (const [ox, oy, body, tip] of [[s * 0.8, s * 1.1, 'rgba(0,0,0,.12)', 'rgba(0,0,0,.12)'], [0, 0, '#ffffff', '#5d6d7e']]) {
+      ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(heading);
+      const span = s * 0.24 * (1 - 0.35 * flap);
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.moveTo(s * 0.03, 0);
+        ctx.quadraticCurveTo(s * 0.02, side * span * 0.5, -s * 0.05, side * span);
+        ctx.quadraticCurveTo(-s * 0.02, side * span * 0.45, -s * 0.04, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = tip;
+        ctx.beginPath(); ctx.ellipse(-s * 0.045, side * span * 0.92, s * 0.016, span * 0.1, 0, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = body;
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.07, s * 0.022, 0, 0, 7); ctx.fill();
+      if (!ox) { ctx.fillStyle = '#f5b041'; ctx.beginPath(); ctx.ellipse(s * 0.075, 0, s * 0.015, s * 0.008, 0, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+  }
+}
+
+// Öknen: now and then a tumbleweed rolls and bounces across the board
+function drawTumbleweed(W, H, s) {
+  const cycle = 16, k = Math.floor((time + 5) / cycle), ph = (time + 5) - k * cycle;
+  const x = -s + ph * 1.3 * s;
+  if (x > W + s) return;
+  const y0 = H * (0.2 + 0.6 * hash(k + 0.3)), hop = Math.abs(Math.sin(ph * 3.2)) * s * 0.18;
+  const r = s * 0.17;
+  ctx.fillStyle = 'rgba(80,50,20,.2)';
+  ctx.beginPath(); ctx.ellipse(x + s * 0.06, y0 + s * 0.08, r * (1 - hop / s), r * 0.6, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x, y0 - hop); ctx.rotate(ph * 4);
+  ctx.strokeStyle = '#a0784a'; ctx.lineWidth = Math.max(1, s * 0.012);
+  for (let j = 0; j < 9; j++) {
+    const a = j * 0.7;
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.45, a, 0, 7); ctx.stroke();
+  }
+  ctx.strokeStyle = '#7a5a34';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+
 function drawAmbient() {
   const s = CS, W = cols * s, H = rows * s;
+  const th = theme(), air = (k) => th.air.includes(k);
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   // Cloud shadows drifting with the wind from the top-left
   const span = W + 8 * s;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (air('clouds') ? 2 : 0); i++) {
     const x = ((time * 0.25 * s + i * span / 2) % span) - 4 * s;
     const y = H * (0.25 + 0.5 * i) + (x - W / 2) * 0.3;
     for (const [dx, dy, r] of [[0, 0, 1.3], [1.1, 0.3, 1.0], [-1.0, 0.35, 0.9], [0.3, -0.5, 0.9]]) {
@@ -2751,9 +2974,8 @@ function drawAmbient() {
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7); ctx.fill();
     }
   }
-  const th = theme();
-  // Butterflies fluttering around (not in winter)
-  if (!th.snow) {
+  // Butterflies fluttering around
+  if (air('butterflies')) {
     const n = cols * rows > 40 ? 2 : 1;
     const cols3 = ['#f7dc6f', '#fdfefe', '#f0a04b'];
     for (let i = 0; i < n; i++) {
@@ -2782,7 +3004,7 @@ function drawAmbient() {
   // Now and then a small flock of birds flies over, high up (far-away shadows)
   const cycle = 20, k = Math.floor((time + 12) / cycle), ph = (time + 12) - k * cycle;
   const fx = -s + ph * 1.8 * s;
-  if (fx < W + 2 * s) {
+  if (air('birds') && fx < W + 2 * s) {
     const fy = H * (0.2 + 0.6 * hash(k + 0.5));
     for (const [bx, by] of [[0, 0], [-0.45, -0.3], [-0.45, 0.3]]) {
       const x = fx + bx * s, y = fy + by * s + Math.sin(time * 2 + bx) * s * 0.05;
@@ -2803,6 +3025,10 @@ function drawAmbient() {
       }
     }
   }
+  if (air('leaves')) drawFallingLeaves(W, H, s);
+  if (air('snow')) drawSnowfall(W, H, s);
+  if (air('gulls')) drawGulls(W, H, s);
+  if (air('tumbleweed')) drawTumbleweed(W, H, s);
   ctx.restore();
 }
 
@@ -2911,7 +3137,7 @@ function draw() {
   ctx.restore();
 }
 
-// A puff of smoke; rgb = [r, g, b] colour from the shop (white when missing)
+// A puff of smoke; rgb = [r, g, b] colour (white when missing)
 function drawPuff(g, x, y, r, a, rgb = [255, 255, 255]) {
   const [cr, cg, cb] = rgb;
   const mid = cr > 240 && cg > 240 && cb > 240 ? [220, 225, 230] : rgb; // white smoke gets a grey edge

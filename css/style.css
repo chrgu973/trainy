@@ -210,38 +210,32 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
 .level-btn .num { display: block; font-size: 32px; color: #c0392b; }
 .level-btn .stars { display: block; font-size: 20px; margin-top: 4px; letter-spacing: 2px; }
 .level-btn.locked { background: #ddd; color: #999; }
-.level-btn.expert { box-shadow: 0 4px 0 #6c3483; }
-.level-btn.expert .num { color: #6c3483; }
-.level-btn .tag { display: block; font-size: 11px; color: #6c3483; text-transform: uppercase; margin-top: 2px; }
-.level-btn.freight { box-shadow: 0 4px 0 #1f618d; }
-.level-btn.freight .num { color: #1f618d; }
-.level-btn.freight .tag { color: #1f618d; }
-.level-btn.duo { box-shadow: 0 4px 0 #117a65; }
-.level-btn.duo .num { color: #117a65; }
-.level-btn.duo .tag { color: #117a65; }
-.level-btn.master { box-shadow: 0 4px 0 #1b1b1b; background: #fdf6e3; }
-.level-btn.master .num { color: #b9770e; }
-.level-btn.master .tag { color: #1b1b1b; font-weight: bold; }
+.level-btn .tag { display: block; font-size: 11px; text-transform: uppercase; margin-top: 2px; }
+/* Worlds: each group of levels has its own setting (Sommarängen has no tag) */
+.level-btn.autumn { box-shadow: 0 4px 0 #a04000; background: #fff4e6; }
+.level-btn.autumn .num, .level-btn.autumn .tag { color: #a04000; }
+.level-btn.coast { box-shadow: 0 4px 0 #1679a6; background: #eefbfd; }
+.level-btn.coast .num, .level-btn.coast .tag { color: #1679a6; }
+.level-btn.winter { box-shadow: 0 4px 0 #5d7a99; background: #f4f8fc; }
+.level-btn.winter .num, .level-btn.winter .tag { color: #4a6a8c; }
+.level-btn.desert { box-shadow: 0 4px 0 #b08a2e; background: #fdf3c8; }
+.level-btn.desert .num, .level-btn.desert .tag { color: #8a6a12; }
+.level-btn.moon { box-shadow: 0 4px 0 #1b1b3a; background: #2b2d4a; color: #eef; }
+.level-btn.moon .num { color: #ffd76a; }
+.level-btn.moon .tag { color: #c9c9ff; font-weight: bold; }
 .level-btn.locked .num { color: #999; }
 
-/* Wallet and shop */
+/* Wallet; cards (used by Mina banor) */
 .wallet-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; margin-top: 6px; }
 .wallet { font-size: 20px; font-weight: bold; color: #7a5a00; background: #fff6cc; border-radius: 12px; padding: 6px 14px; }
-button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
-#shopScreen { max-width: 960px; margin: 24px auto; padding: 0 12px; }
 .shop-head { display: flex; align-items: center; gap: 16px; }
 .shop-head h2 { flex: 1; margin: 0; text-align: center; font-size: 28px; }
 .shop-help { text-align: center; color: #666; margin: 10px 0 4px; }
-#shopList h3 { margin: 22px 0 10px; font-size: 22px; }
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .shop-item { background: #fff; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 4px 0 #ccc; border: 3px solid transparent; }
-.shop-item.active { border-color: #27ae60; }
 .shop-item canvas { width: 100%; aspect-ratio: 240 / 150; border-radius: 10px; display: block; }
 .shop-name { font-weight: bold; margin: 8px 0; font-size: 16px; }
 .shop-item button { width: 100%; padding: 8px; font-size: 16px; color: #fff; }
-.shop-item button.buy { background: #f39c12; box-shadow: 0 3px 0 #b9770e; }
-.shop-item button.use { background: #2980b9; box-shadow: 0 3px 0 #1f618d; }
-.shop-item button.chosen { background: #27ae60; box-shadow: 0 3px 0 #1e8449; opacity: 1; }
 /* A coin drawn with CSS (the coin emoji is missing from older emoji fonts) */
 .coin-icon {
   display: inline-block; width: .95em; height: .95em; border-radius: 50%; vertical-align: -.13em;
@@ -338,7 +332,6 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
   .help { margin-top: 8px; }
 
   #levelScreen { margin: 16px auto; padding: 0 10px; }
-  #shopScreen { margin: 12px auto; }
   .shop-head h2 { font-size: 22px; }
   .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .wallet { font-size: 17px; }
@@ -360,3 +353,26 @@ button.shop { background: #f39c12; color: #fff; box-shadow: 0 3px 0 #b9770e; }
   .title-text { display: none; } /* keep just the 🚂 icon */
   #levelGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* The page around the board matches the level's world (set in buildBackground) */
+body[data-world="autumn"] { background: linear-gradient(#f6d6a8, #fff4e3 300px); }
+body[data-world="coast"] { background: linear-gradient(#9fe3ee, #e8fbff 300px); }
+body[data-world="winter"] { background: linear-gradient(#d6e3f0, #f7fbff 300px); }
+body[data-world="desert"] { background: linear-gradient(#ffcf8f, #fff3de 300px); }
+body[data-world="moon"] {
+  background:
+    radial-gradient(circle at 50px 150px, #b6e3ff 0, #3d8de0 22px, #1d4f9c 32px, rgba(29,79,156,0) 34px),
+    radial-gradient(1.5px 1.5px at 30px 40px, #fff 50%, transparent 52%),
+    radial-gradient(1px 1px at 110px 90px, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 170px 20px, #dde 50%, transparent 52%),
+    radial-gradient(1px 1px at 70px 150px, #fff 50%, transparent 52%),
+    #0c0e22;
+  background-size: auto, 200px 170px, 200px 170px, 200px 170px, 200px 170px, auto;
+  background-attachment: fixed;
+}
+/* the board's thick bottom edge in the colour of the ground */
+body[data-world="autumn"] #board { box-shadow: 0 6px 0 #7d7a2e, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="coast"] #board { box-shadow: 0 6px 0 #c9a868, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="winter"] #board { box-shadow: 0 6px 0 #a9bccd, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="desert"] #board { box-shadow: 0 6px 0 #b9824a, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="moon"] #board { box-shadow: 0 6px 0 #6d6f7c, 0 10px 24px rgba(0,0,0,.5); }

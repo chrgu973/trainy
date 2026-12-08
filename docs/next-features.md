@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2026-12-07. Read this first in a new session.
+Last updated 2026-12-08. Read this first in a new session.
 Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
 ## Done
@@ -11,9 +11,20 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
 - **Bridges, train weight, loading/unloading** (former build 1): wooden (max 3) and steel
   (max 6) bridges, water takes only bridges; train weight = 1 + wagons + load; bridge
   collapse; load/unload stations; `deliver: n` goal. Weight is only shown where it matters.
-- **Coins and cosmetic shop** (former build 2): best coins per level, balance = earned −
-  spent; loco/wagon/smoke colours and autumn/winter themes. Prices are no longer tied to the
-  number of coins; the shop will be remade later.
+- **Coins**: best coins per level (stars = 1 + coins); the level list shows the total.
+  The cosmetic shop (loco/wagon/smoke colours, autumn/winter themes) was removed 2026-12-08
+  and will be rebuilt later; old saves get their spent coins back (`spent` is set to 0 and
+  `owned`/`equipped` are dropped when a save is loaded). The trains use the fixed `LOOK`.
+- **Worlds** (2026-12-08): each group of levels has its own setting; only the drawing
+  changes, never the rules. `WORLDS` in `js/game.js` lists where each world starts (by level
+  id) and `THEMES` how it looks. Sommarängen (1–12) is unchanged. Höstskogen: autumn colours,
+  fallen and falling leaves. Hamnen: sand, turquoise sea, palms, shells and starfish,
+  seagulls. Vinterfjället: snow, ice floes, snowy spruces, falling snow. Öknen: sand,
+  red sandstone, cactuses, an oasis, a tumbleweed now and then. Månen: grey dust with
+  craters, crevasses with glowing crystals instead of water (bridges still go over them),
+  glass domes and radar dishes instead of trees, no clouds or birds, a starry page with the
+  Earth. The page around the board and the board's edge follow the world (`body[data-world]`).
+  Own levels in the editor are always in Sommarängen.
 - **Gates and levers**: a gate (`G`) is closed until the train has passed its lever (`K`).
 - **Hills** (2026-12-03, graphics redone 2026-12-07): a level's `high` layer marks high ground
   (a raised plateau with a light bevel on its lit north/west edges, a dark one on the south/east
@@ -26,7 +37,7 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   reports how many solutions there would be without the climb limit.
 - **Two trains** (2026-12-07): `train2` adds a blue train from `a` to `b` (the first train is
   red; both stations of a train get its colour, and the trains are drawn red and blue instead
-  of the shop colours). Both leave when Kör is pressed and share track, switches and gates;
+  of the usual colours). Both leave when Kör is pressed and share track, switches and gates;
   each must reach its own station (entering the other train's station fails), coins count for
   either. `simulate()` is event-driven in time: the train furthest behind moves one cell at a
   time, so switches and levers act in the right order; time is in cells (slower uphill, faster
@@ -39,10 +50,12 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   two-train levels; `tools/human-tester.js` skips them (it drives one train). The editor does
   not support two trains yet.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
-  (old position-based saves are migrated). Group boundaries are found by id (`GROUP_START`
+  (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **48 levels in five groups**, ordered by difficulty within each group:
-  Basics 1–12, Expert 13–20, Godståg 21–36, Två tåg 37–40, Mästare 41–48.
+- **48 levels in six worlds**, ordered by difficulty within each world:
+  Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Hamnen 21–33
+  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–40 (two trains),
+  Månen 41–48 (hardest).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, not replayed),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -51,9 +64,10 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   (reasoning about which train goes when). The gates are needed (with them always open it
   takes 20 pieces); 2 solutions that differ in one bend.
   Hill levels (2026-12-03, **not played yet**, scores from `tools/difficulty.js`):
-  27 Uppför backen (3.95), 32 Över höglandet (5.94), 35 Bergsfrakt (7.43). Each has one
-  solution, and the climb limit is needed (without it there are more solutions, or the
-  unload station is not needed). The human tester gives up on 32 and 35.
+  34 Uppför backen (3.95), 35 Över höglandet (5.94), 36 Bergsfrakt (7.43) (numbered 27, 32
+  and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
+  needed (without it there are more solutions, or the unload station is not needed). The
+  human tester gives up on 35 and 36.
 - **Graphics** (2026-12-03, all in `js/game.js`, decoration only): tunnels seen from above;
   train wheels and side rods turn, the train leans in curves, steam when it starts and stops;
   stations with a house, two platforms, people, lamp and flag (people cheer and the bunting
@@ -84,7 +98,7 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   `?bana=<code>` (level JSON in URL-safe base64, checked carefully when opened). A level
   opened from a link is added to "Mina banor" once, marked 🎁.
 - Stored in localStorage key `tagbanan-egna-v1`, separate from the main save. Own levels
-  never give shop coins or stars in the main save (no coin farming).
+  never give coins or stars in the main save (no coin farming).
 - Tested in headless Chrome at desktop and phone size (draw, test, pieces counted only on
   the route, play, share link, friend opens it, bad link, built-in levels unchanged).
 - **More blocks** (2026-12-03): Växel (tap again cycles the shapes whose ends stay on the map,
@@ -122,7 +136,7 @@ Three optimiser rounds all stopped at a score of about 11.5, which the player ra
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 
 ## Next steps
-1. **Playtest Ödemarken** (level 48), the hill levels (27, 32, 35) and the two-train levels
+1. **Playtest Ödemarken** (level 48), the hill levels (34, 35, 36) and the two-train levels
    (37 again, after the redesign, and the new 40 Turordning), and add the ratings to
    `docs/human-tester.md`.
    Do not reveal how a new level is built (decoys, traps, solution) before it is played.
@@ -130,11 +144,12 @@ The measure has never seen a 5, so a real 5 probably needs something it does not
    into the solution. The player's own description of what is hard: a wrong choice that is
    only discovered far along (Långa vägen) versus one fixed on the spot (Slalom).
    Then design for it.
-3. **Reorder the Mästare group** by the measure and the ratings (the two 4s are in the
+3. **Reorder Månen** (the old Mästare group) by the measure and the ratings (the two 4s are in the
    middle of the group now).
 4. **Ratings from a child** (the target group is 8–12): they may find mechanics harder
-   than the adult player, who rated the whole Expert group 1.
-5. Later: remake the shop.
+   than the adult player, who rated the whole Expert group (now Höstskogen) 1.
+5. Later: rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
+   (waves, wind, a hum on the Moon); the user wants the looks first.
 
 ## How new levels were designed (for reference)
 Hand-drawn base map → an optimiser mutates trees, rocks and coins, re-solves each time and

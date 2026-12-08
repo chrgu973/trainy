@@ -11,8 +11,8 @@
 // Saving: the editor works on a copy. Only "Spara" puts it into "Mina banor", and Spara is
 // locked until the copy has been tested with all coins, so every saved level is solvable.
 //
-// Own levels live in their own localStorage key and never give shop coins or stars in
-// the main save (otherwise a level full of coins would buy the whole shop).
+// Own levels live in their own localStorage key and never give coins or stars in
+// the main save (otherwise a level full of coins would be free coins).
 
 const MY_KEY = 'tagbanan-egna-v1';
 const ED_MIN = { cols: 4, rows: 3 }, ED_MAX = { cols: 12, rows: 9 };
@@ -438,7 +438,7 @@ function drawToolIcon(g, id) {
   } else if (id === 'rock') {
     drawRock(g, { seed: 0.37 }, 0, 0, s);
   } else if (id === 'tree') {
-    drawTreeBase(g, 0, 0, s); drawCanopy(g, 0.5, 0, 0, s, th);
+    drawTreeBase(g, { seed: 0.5 }, 0, 0, s); drawCanopy(g, 0.5, 0, 0, s, th);
   } else if (id === 'water') {
     const wg = g.createLinearGradient(0, 0, s, s);
     wg.addColorStop(0, th.water[0]); wg.addColorStop(1, th.water[1]);
