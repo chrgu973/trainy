@@ -316,6 +316,48 @@ function solveMulti(L, inv, nodeLimit) {
   const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5,
     segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start' }], times: [0], cum: [0, 0.5],
     sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
+  // Exhaustive search only (not the random blind runs, so blind steps stay comparable with the
+  // other levels): a lower bound on the new pieces each train still needs. A 0-1 breadth-first
+  // search from its goal over the board, ignoring directions: a free cell costs one piece (water
+  // only while bridges are left, land only while land pieces are left), fixed track, special
+  // cells and placed pieces cost nothing, tunnel portals lead to their pair. It only cuts off
+  // branches that cannot reach the goal, so the solutions found are the same.
+  const deep = !RNG && !!L.tunnels;
+  const nbrs = cells.map((_, i) => {
+    const x = i % W, y = Math.floor(i / W), out = [];
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX[d], ny = y + DY[d];
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H) out.push(ny * W + nx);
+    }
+    if (portals.has(i)) { const [tx, ty] = portals.get(i).to; out.push(ty * W + tx); }
+    return out;
+  });
+  const dist = trains.map(() => new Int32Array(H * W));
+  const dq = new Int32Array(H * W * 4);
+  function goalDistances(ti) {
+    const d = dist[ti], goalCell = trains[ti].goal[1] * W + trains[ti].goal[0];
+    const bridges = (left.woodBridge || 0) + (left.steelBridge || 0);
+    const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0);
+    const cost = (i) => {
+      const ch = cells[i].ch;
+      if (cells[i].fixed || placed.has(i) || 'OYGKLR'.includes(ch)) return 0;
+      if (ch === '~') return bridges > 0 ? 1 : -1;
+      if (ch === '.' || ch === 'c') return land > 0 ? 1 : -1;
+      return -1; // rock, tree, stations
+    };
+    d.fill(1e9); d[goalCell] = 0;
+    let head = H * W * 2, tail = head;
+    dq[tail++] = goalCell;
+    while (head < tail) {
+      const u = dq[head++];
+      for (const n of nbrs[u]) {
+        const c = cost(n);
+        if (c < 0) continue;
+        const nd = d[u] + c;
+        if (nd < d[n]) { d[n] = nd; if (c === 0) dq[--head] = n; else dq[tail++] = n; }
+      }
+    }
+  }
   const push = (tr, s) => { tr.times.push(tr.t); tr.segs.push(s); tr.cum.push(tr.cum[tr.cum.length - 1] + segLength(s)); tr.t += segTime(s); };
   const pop = (tr, n, t) => { for (let k = 0; k < n; k++) { tr.segs.pop(); tr.times.pop(); tr.cum.pop(); } tr.t = t; };
 
@@ -398,6 +440,15 @@ function solveMulti(L, inv, nodeLimit) {
         const md = o === tr ? Math.abs(nx - o.td.goal[0]) + Math.abs(ny - o.td.goal[1]) :
           Math.abs(o.x - o.td.goal[0]) + Math.abs(o.y - o.td.goal[1]) - 1;
         if (md - 1 > rem + 2) return;
+      }
+    }
+    if (deep) {
+      for (const o of T) {
+        if (o.done) continue;
+        const j = o === tr ? i : (o.y + DY[o.dir]) * W + o.x + DX[o.dir];
+        if (o !== tr && (o.x + DX[o.dir] < 0 || o.y + DY[o.dir] < 0 || o.x + DX[o.dir] >= W || o.y + DY[o.dir] >= H)) continue;
+        goalDistances(o.i);
+        if (dist[o.i][j] > rem) return;
       }
     }
     const key = i * 4 + entry + ':' + sw + ':' + tr.load + ':' + open;

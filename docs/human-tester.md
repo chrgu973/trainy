@@ -197,6 +197,7 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | 37 Mötet (2 coins) | 5.47 | 2 | 2026-12-08: "maybe a 2", but the player had already seen the one-coin version |
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
+| 41 Ökenfrakt | 10.49 | not played yet | 2026-12-09: 12×9, tunnels, crossings, both bridges, cargo for both trains |
 | 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning

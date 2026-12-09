@@ -47,16 +47,20 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   train's position comes from its schedule. `tools/verify-levels.js` has a joint solver
   (`solveMulti`) with exactly the same timing and collision checks; it reports the number of
   solutions, the closest approach in the best solution and how many solutions there would be
-  if trains never crashed. `tools/difficulty.js` counts unused special cells as decoys for
+  if trains never crashed. On levels with tunnels the exhaustive search (not the random blind
+  runs, so blind steps stay comparable) also prunes with a lower bound: the fewest new pieces
+  each train still needs to reach its goal (0-1 breadth-first search through tunnels,
+  ignoring directions). It gives identical results, only faster (Ökenfrakt: 6 s instead of
+  more than a minute). `tools/difficulty.js` counts unused special cells as decoys for
   two-train levels; `tools/human-tester.js` skips them (it drives one train). The editor does
   not support two trains yet.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **48 levels in six worlds**, ordered by difficulty within each world:
+- **49 levels in six worlds**, ordered by difficulty within each world:
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
-  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–40 (two trains),
-  Månen 41–48 (hardest).
+  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–41 (two trains),
+  Månen 42–49 (hardest).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -64,6 +68,11 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   40 Turordning (2026-12-08, 8.68, 36 pieces, rated 3.5, "really fun"): built on what made 39 a 4
   (reasoning about which train goes when). The gates are needed (with them always open it
   takes 20 pieces); 2 solutions that differ in one bend.
+  41 Ökenfrakt (2026-12-09, 10.49, 27 pieces, **not played yet**): the largest board (12×9),
+  with tunnels, two crossings, a wooden and a steel bridge and cargo for both trains. One
+  solution; the verifier finds the tunnels, the crossings and the load stations all needed.
+  To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see
+  below).
   Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
   34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
@@ -129,9 +138,9 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 46 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 47 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 48 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
+| 47 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 48 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 49 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
