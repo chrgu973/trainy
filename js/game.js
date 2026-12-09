@@ -132,6 +132,15 @@ let save = loadSave();
 // normal unlock order is back as soon as the page is opened without it.
 const UNLOCK_ALL = new URLSearchParams(location.search).has('alla');
 
+// Stars: 1 for reaching the goal, 2 with some coins, 3 only with every coin
+// (same rule as own levels in js/editor.js; most levels have 2 coins, some more).
+const levelCoins = (lv) => lv.map.join('').split('c').length - 1;
+const starsForCoins = (got, total) => (got >= total ? 3 : got > 0 ? 2 : 1);
+// Saves from before this rule could have 3 stars with only some coins on levels with more than 2.
+for (const lv of LEVELS) {
+  if (save.stars[lv.id] === 3 && (save.coins[lv.id] || 0) < levelCoins(lv)) save.stars[lv.id] = 2;
+}
+
 const starsFor = (i) => save.stars[LEVELS[i].id] || 0;
 // Coins earned = best coins per level (replaying never pays twice); balance = earned - spent
 const earnedCoins = () => LEVELS.reduce((n, lv) => n + (save.coins[lv.id] || 0), 0);
@@ -1104,7 +1113,7 @@ function finishRun() {
   if (r.result === 'win' && custom) {
     customWin(r); // js/editor.js: player-made levels never pay coins
   } else if (r.result === 'win') {
-    const stars = Math.min(3, 1 + r.coinsTaken.size);
+    const stars = starsForCoins(r.coinsTaken.size, levelCoins(L));
     save.stars[L.id] = Math.max(starsFor(levelIndex), stars);
     const before = save.coins[L.id] || 0, got = r.coinsTaken.size;
     const fresh = Math.max(0, got - before);

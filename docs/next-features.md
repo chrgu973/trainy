@@ -102,11 +102,17 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   way. "Much easier": green's corner left it only one route, so green set the order, and red
   had to come before blue; after that it was straightforward. Lesson (as with Ökenfrakt): a
   train with only one possible route gives the plan away; every train needs real choices.
-  44 Snabbtåget (2026-12-09, 6.27, 16 pieces, not rated yet): two trains, the blue one is an
-  express. One solution (4 coins); the express is needed (without it 27 solutions), and so is
-  the crash rule.
-  45 Rött ljus (2026-12-09, 6.15, 14 pieces, not rated yet): three trains, introduces the
-  signal. One solution (2 coins); unsolvable with the signals as straights.
+  44 Snabbtåget (2026-12-09, 6.27, 16 pieces, **rated 5**, not solved yet: found a route with 3
+  coins, and one with all 4 where the express catches up with the red train and crashes): two
+  trains, the blue one is an express. One solution (4 coins). The speed rules out routes rather than being needed by the
+  solution: with both trains slow there are 27 solutions, the intended one among them; with the
+  express the other 26 crash (game and verifier agree on all 27).
+  45 Rött ljus (2026-12-09, 6.15, 14 pieces, **rated 4**, "fun"): three trains, introduces the
+  signal. One solution (2 coins); unsolvable with the signals as straights. Like Vem först?
+  (also 6.15, rated 4), the measure underrates delays and order between trains.
+  Stars (fixed 2026-12-09): 3 stars only with every coin, 2 with some (same rule as own
+  levels). Before, stars were 1 + coins, which gave 3 stars and "Alla mynt!" with 2 of 4 coins
+  on Snabbtåget (and 2 of 3 on Tidtabellen); old saves with too many stars are corrected on load.
   Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
   34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
@@ -167,6 +173,8 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
 
 ## A level that is really difficulty 5
 The first 5 (2026-12-09): 43 Rusningstid, three trains on one shared track (score 7.30).
+The second (same day): 44 Snabbtåget, two trains where the blue one drives twice as fast
+(score 6.27); the speed turns routes that would work for slow trains into crashes.
 Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Attempts designed with the calibrated measure
 (`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
 
