@@ -633,7 +633,7 @@ const WORLDS = [
   { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
   { key: 'desert', name: 'Öknen', start: 'motet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
-  { key: 'city', name: 'Storstaden', start: 'rott-ljus' },
+  { key: 'city', name: 'Storstaden', start: 'centralen' },
 ];
 function levelWorld(i) {
   const lv = LEVELS[i];

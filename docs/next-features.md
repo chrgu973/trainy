@@ -97,11 +97,12 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **53 levels in seven worlds**, ordered by difficulty within each world:
+- **57 levels in seven worlds**, ordered by difficulty within each world:
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
   (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–42 (two and three
-  trains), Månen 43–50, Storstaden 51–53 (2026-12-09: Rött ljus, Snabbtåget, Rusningstid,
-  the three hardest by rating, moved there after Månen).
+  trains), Månen 43–50, Storstaden 51–57 (2026-12-09: express, signals and the switch piece;
+  Rött ljus, Snabbtåget and Rusningstid moved there, then the four test levels joined:
+  Centralen, Sidospåret, Bangården, Egen växel, Rött ljus, Snabbtåget, Rusningstid).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -195,8 +196,8 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   icons on canvas.
 
 ## A level that is really difficulty 5
-The first 5 (2026-12-09): Rusningstid (now 53), three trains on one shared track (score 7.30).
-The second (same day): Snabbtåget (now 52), two trains where the blue one drives twice as fast
+The first 5 (2026-12-09): Rusningstid (now 57), three trains on one shared track (score 7.30).
+The second (same day): Snabbtåget (now 56), two trains where the blue one drives twice as fast
 (score 6.27); the speed turns routes that would work for slow trains into crashes.
 Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Attempts designed with the calibrated measure
 (`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
@@ -221,18 +222,18 @@ delayed by exactly the right amount, to arrive in the right order and still not 
 Next hard levels: make the delays the puzzle (exact pieces, little room for detours), and
 keep the order deduction as the entry step.
 
-## In progress: test levels to play (2026-12-09)
-In `js/testlevels.js`, all pass the verifier and win in the game. Not played yet, so do not
-describe their solutions. Scores not measured.
-- Test 1 Sidospåret: two trains, the blue one an express, 1 signal, 18 pieces; 2 solutions
-  that differ only in where the signal stands. Unsolvable without the express or the signal.
-- Test 2 Bangården: two trains, express, 2 signals, 13 pieces; one route (10 ways to place
-  the signals on it). Unsolvable with the signals as straights; 46 solutions without the express.
-- Test 3 Centralen: two trains, express, 2 signals and a crossing, 13 pieces; one solution;
-  44 without the express, 4 without crashes.
-- Test 4 Växeln: introduces the switch piece (Y-växel × 2), two trains, 17 pieces; one route
-  (the 2 solutions differ only in the arrow of a switch no train enters from its stem).
-  Unsolvable with the switches as straights.
+## Test levels, first round (2026-12-09)
+Four candidates were played in the test environment and all were kept ("all of them were
+good"); they moved to Storstaden. Scores from `tools/difficulty.js`.
+- 51 Centralen (4.70, 13 pieces, rated **2**, the easiest): two trains, express, 2 signals and
+  a crossing; one solution. Its tip now introduces the express and the signal.
+- 53 Bangården (4.76, 13 pieces, rated **4**): two trains, express, 2 signals; one route.
+- 54 Egen växel (6.48, 17 pieces, rated **4**; test name Växeln, renamed because the id
+  `vaxeln` was taken): introduces the switch the player places (Y-växel × 2).
+- 52 Sidospåret (5.76, 18 pieces, rated **3**; 5 before it was solved, then "wasn't that
+  hard": the player had first read the order of the trains the wrong way round), moved to
+  second place in Storstaden.
+Again the measure underrates order and timing: Bangården 4.76 got a 4.
 Ideas tried and dropped: an express added to Rött ljus or Rusningstid (no solution found
 within the search limits; red as the express in Rusningstid gave hundreds of solutions).
 

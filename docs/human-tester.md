@@ -198,10 +198,14 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
 | 41 Ökenfrakt | 10.49 | **2.5** | 12×9, tunnels, crossings, both bridges, cargo for both trains. "Looked hard at a glance", but the red train obviously needs both load stations, and after that there was only one way |
-| Rusningstid (53) | 7.30 | **5** | 2026-12-09, three trains on one shared track; the first 5: "the longest I have tried to figure one out" |
+| Rusningstid (57) | 7.30 | **5** | 2026-12-09, three trains on one shared track; the first 5: "the longest I have tried to figure one out" |
 | 42 Tidtabellen | 5.79 | **2.5** | 2026-12-09, three trains, green drives the shared track the other way. "Much easier": green had only one route, which set the order |
-| Snabbtåget (52) | 6.27 | **5** | 2026-12-09, two trains, the blue one is an express. "A 5 for sure" once solved; on the way a 4-coin route where the express caught up with the red train and crashed |
-| Rött ljus (51) | 6.15 | **4** | 2026-12-09, three trains and the new signal piece (a train stops on it for a while); "fun" |
+| Snabbtåget (56) | 6.27 | **5** | 2026-12-09, two trains, the blue one is an express. "A 5 for sure" once solved; on the way a 4-coin route where the express caught up with the red train and crashed |
+| Rött ljus (55) | 6.15 | **4** | 2026-12-09, three trains and the new signal piece (a train stops on it for a while); "fun" |
+| Centralen (51) | 4.70 | **2** | 2026-12-09 test level, two trains, express, 2 signals, a crossing; the easiest of the four |
+| Bangården (53) | 4.76 | **4** | 2026-12-09 test level, two trains, express, 2 signals. The scale would say 2–3 |
+| Egen växel (54) | 6.48 | **4** | 2026-12-09 test level, introduces the switch the player places |
+| Sidospåret (52) | 5.76 | **3** | 2026-12-09 test level, express and a signal on a passing loop; 5 before solving, then "wasn't that hard" once the order of the trains was read right. Fits the scale |
 | 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
