@@ -24,10 +24,36 @@ const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
 // Bridges are straight pieces; the value is the heaviest train they carry.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
 const CLIMB_MAX = 4;
-// A signal is a straight piece where the train stops in the middle and waits (WAIT_T)
-const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal'];
+// A signal is a straight piece where the train stops in the middle and waits (WAIT_T).
+// ySwitch / sideSwitch: switches the player places (same as pieceSwitch() in js/game.js).
+const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal', 'ySwitch', 'sideSwitch'];
+const SWITCH_ORIENTS = { ySwitch: 8, sideSwitch: 16 };
+function pieceSwitch(p) {
+  if (p.type === 'ySwitch') {
+    const stem = p.o >> 1, l = (stem + 1) % 4, r = (stem + 3) % 4;
+    return p.o & 1 ? { stem, a: r, b: l } : { stem, a: l, b: r };
+  }
+  const stem = (p.o >> 1) & 3, curve = p.o >> 3 ? (stem + 3) % 4 : (stem + 1) % 4, straight = (stem + 2) % 4;
+  return p.o & 1 ? { stem, a: curve, b: straight } : { stem, a: straight, b: curve };
+}
+// Ways to put a switch on a free cell for a train coming in at `entry`: [type, o, exit, state
+// after]. From the stem it takes branch a and the switch turns to b; from a branch it goes to
+// the stem and the switch stays (which branch is first still matters for later trains).
+function switchOpts(left, entry) {
+  const out = [];
+  for (const type of ['ySwitch', 'sideSwitch']) {
+    if (!left[type]) continue;
+    for (let o = 0; o < SWITCH_ORIENTS[type]; o++) {
+      const sw = pieceSwitch({ type, o });
+      if (entry === sw.stem) out.push([type, o, sw.a, 1]);
+      else if (entry === sw.a || entry === sw.b) out.push([type, o, sw.stem, 0]);
+    }
+  }
+  return out;
+}
 
 function conns(p) {
+  if (SWITCH_ORIENTS[p.type]) { const sw = pieceSwitch(p); return [[sw.stem, sw.a], [sw.stem, sw.b]]; }
   if (p.type === 'straight' || p.type === 'signal' || BRIDGE_MAX[p.type]) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[0, 2], [1, 3]];
@@ -144,6 +170,8 @@ function solve(L, inv, nodeLimit = 3e7) {
   const placed = new Map();
   const left = { ...inv };
   let swState = 0;
+  const pswList = [];                                     // placed switches, their state in .st
+  const pswKey = () => pswList.map((p) => p.st).join('');
 
   function rec(x, y, dir, got, used, seen) {
     if (res.stop || ++res.nodes > nodeLimit) return;
@@ -167,7 +195,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     }
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 > rem + 2) return;
-    const key = i * 4 + entry + ':' + swState + ':' + load + ':' + open;
+    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open;
     if (seen.has(key)) return;
     seen.add(key);
     const withCoin = (c.ch === 'c' && !got.has(i)) ? new Set([...got, i]) : got;
@@ -224,6 +252,14 @@ function solve(L, inv, nodeLimit = 3e7) {
         return;
       }
       const p = c.fixed || placed.get(i);
+      if (p && SWITCH_ORIENTS[p.type]) {
+        const sw = pieceSwitch(p);
+        if (entry === sw.stem) {
+          const ex = p.st ? sw.b : sw.a;
+          p.st ^= 1; rec(nx, ny, ex, withCoin, used, seen); p.st ^= 1;
+        } else if (entry === sw.a || entry === sw.b) rec(nx, ny, sw.stem, withCoin, used, seen);
+        return;
+      }
       if (p) {
         if (BRIDGE_MAX[p.type] && weight() > BRIDGE_MAX[p.type]) return; // collapses
         const ex = exitFor(p, entry);
@@ -242,13 +278,17 @@ function solve(L, inv, nodeLimit = 3e7) {
           opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
         }
         opts.push(['cross', 0, (entry + 2) % 4]);
+        opts.push(...switchOpts(left, entry));
       }
       if (RNG) for (let k = opts.length - 1; k > 0; k--) { const j = Math.floor(RNG() * (k + 1)); [opts[k], opts[j]] = [opts[j], opts[k]]; }
-      for (const [type, o, ex] of opts) {
+      for (const [type, o, ex, st] of opts) {
         if (!left[type]) continue;
-        left[type]--; placed.set(i, { type, o });
+        const pc = { type, o };
+        if (SWITCH_ORIENTS[type]) { pc.st = st; pswList.push(pc); }
+        left[type]--; placed.set(i, pc);
         rec(nx, ny, ex, withCoin, used + 1, seen);
         placed.delete(i); left[type]++;
+        if (SWITCH_ORIENTS[type]) pswList.pop();
       }
     } finally {
       seen.delete(key);
@@ -325,6 +365,8 @@ function solveMulti(L, inv, nodeLimit) {
   const left = { ...inv };
   const got = new Set();
   let sw = 0, open = 0;
+  const pswList = [];                                     // placed switches, their state in .st
+  const pswKey = () => pswList.map((p) => p.st).join('');
   const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5 / td.speed,
     segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [0], cum: [0, 0.5],
     sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
@@ -349,7 +391,7 @@ function solveMulti(L, inv, nodeLimit) {
   function goalDistances(ti) {
     const d = dist[ti], goalCell = trains[ti].goal[1] * W + trains[ti].goal[0];
     const bridges = (left.woodBridge || 0) + (left.steelBridge || 0);
-    const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0) + (left.signal || 0);
+    const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0) + (left.signal || 0) + (left.ySwitch || 0) + (left.sideSwitch || 0);
     const cost = (i) => {
       const ch = cells[i].ch;
       if (cells[i].fixed || placed.has(i) || 'OYGKLR'.includes(ch)) return 0;
@@ -463,7 +505,7 @@ function solveMulti(L, inv, nodeLimit) {
         if (dist[o.i][j] > rem) return;
       }
     }
-    const key = i * 4 + entry + ':' + sw + ':' + tr.load + ':' + open;
+    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open;
     if (tr.seen.has(key)) return;
     tr.seen.add(key);
     const coinNew = cell.ch === 'c' && !got.has(i);
@@ -523,6 +565,14 @@ function solveMulti(L, inv, nodeLimit) {
         return;
       }
       const p = cells[i].fixed || placed.get(i);
+      if (p && SWITCH_ORIENTS[p.type]) {
+        const s = pieceSwitch(p);
+        if (entry === s.stem) {
+          const ex = p.st ? s.b : s.a;
+          p.st ^= 1; go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex); p.st ^= 1;
+        } else if (entry === s.a || entry === s.b) go([{ x: nx, y: ny, from: entry, to: s.stem, kind: 'normal' }], nx, ny, s.stem);
+        return;
+      }
       if (p) {
         if (BRIDGE_MAX[p.type] && weight > BRIDGE_MAX[p.type]) return;
         const ex = exitFor(p, entry);
@@ -539,13 +589,17 @@ function solveMulti(L, inv, nodeLimit) {
         if (left.signal) opts.push(['signal', so, opp(entry)]);
         for (const ex of [(entry + 1) % 4, (entry + 3) % 4]) opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
         opts.push(['cross', 0, opp(entry)]);
+        opts.push(...switchOpts(left, entry));
       }
       if (RNG) for (let k = opts.length - 1; k > 0; k--) { const j = Math.floor(RNG() * (k + 1)); [opts[k], opts[j]] = [opts[j], opts[k]]; }
-      for (const [type, o, ex] of opts) {
+      for (const [type, o, ex, st] of opts) {
         if (!left[type]) continue;
-        left[type]--; placed.set(i, { type, o });
+        const pc = { type, o };
+        if (SWITCH_ORIENTS[type]) { pc.st = st; pswList.push(pc); }
+        left[type]--; placed.set(i, pc);
         go(type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
         placed.delete(i); left[type]++;
+        if (SWITCH_ORIENTS[type]) pswList.pop();
       }
     } finally {
       tr.seen.delete(key);
@@ -628,6 +682,13 @@ LEVELS.forEach((L, k) => {
     const inv2 = { ...L.inv, straight: (L.inv.straight || 0) + L.inv.signal, signal: 0 };
     const r9 = solve(L, inv2, 5e6);
     extra += ` | signals as straights: ${r9.anyMin === null ? 'unsolvable' : r9.maxCoins + ' coins, ' + r9.solutions + ' solutions'}`;
+  }
+  const nsw = (L.inv.ySwitch || 0) + (L.inv.sideSwitch || 0);
+  if (nsw) {
+    // Diagnostics: are the switches the player places needed? They become plain straights:
+    const inv3 = { ...L.inv, straight: (L.inv.straight || 0) + nsw, ySwitch: 0, sideSwitch: 0 };
+    const r10 = solve(L, inv3, 5e6);
+    extra += ` | switches as straights: ${r10.anyMin === null ? 'unsolvable' : r10.maxCoins + ' coins, ' + r10.solutions + ' solutions'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

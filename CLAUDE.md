@@ -24,10 +24,11 @@ Start a new session by reading `docs/next-features.md` (status, what is in progr
 
 ## Levels
 - Every level has a stable `id`. Never change an id: saves (stars, coins) are keyed by it. Order can change freely.
-- Groups are worlds (Sommarängen, Höstskogen, Savannen, Vinterfjället, Öknen, Månen) that start at the level ids in `WORLDS` in `js/game.js`. A world changes only the drawing, never the rules; levels 1–12 (Sommarängen) keep their look. Within a world, levels get harder; a new world may start easy again.
+- Groups are worlds (Sommarängen, Höstskogen, Savannen, Vinterfjället, Öknen, Månen, Storstaden) that start at the level ids in `WORLDS` in `js/game.js`. A world changes only the drawing, never the rules; levels 1–12 (Sommarängen) keep their look. Within a world, levels get harder; a new world may start easy again.
 - Inventory = exactly the pieces of the solution. Never make a level easier by adding pieces; redesign the map or move the level instead.
 - Level 11 "Långa vägen" (now level 12) must not be changed.
 - A level's main mechanic must be needed (check the verifier's "without …" diagnostics). Decoys must look usable: no blocked tunnel openings or switch exits.
 - Difficulty: use `tools/difficulty.js` (log blind steps + pieces + decoys), not the human tester's score, which overrates visible rules (weight, gates, switches).
 - Playtesting: the user rates new levels 1–5. Never reveal a new level's solution, decoys or traps before it has been played. Links: `?level=<number or id>`, `?alla` opens everything.
+- Test levels: candidates go in `js/testlevels.js` (in `.gitignore`, never published), played on the local copy with `index.html?test` (own save, not mixed with the game). Every test level must pass `node tools/verify-levels.js js/testlevels.js` before the user plays it. The user picks which to keep; those move to `js/levels.js` with a permanent id.
 - The shop is removed and will be rebuilt later; coins are still collected. Do not add shop items for new levels.

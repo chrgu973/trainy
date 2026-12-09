@@ -41,6 +41,7 @@
         <b>Håll fingret på en bit:</b> ta bort den<br>
         <b>Tryck på vald bit här ovanför:</b> vrid innan du lägger
       </p>
+      <p id="helpSwitch" class="help hidden"><b>Tryck på en växel du har lagt:</b> pilen byter håll. Första tåget kör åt pilen, sedan turas grenarna om.</p>
     </aside>
     <aside id="editPanel" class="hidden">
       <label class="ed-name">Banans namn
@@ -115,6 +116,8 @@
   </div>
 
   <script src="js/levels.js"></script>
+  <!-- Test levels: only on the local copy (js/testlevels.js is not published), opened with ?test -->
+  <script>if (/[?&]test(&|=|$)/.test(location.search)) document.write('<script src="js/testlevels.js"><\/script>');</script>
   <script src="js/game.js"></script>
   <script src="js/editor.js"></script>
 </body>

@@ -370,9 +370,11 @@ body[data-world="moon"] {
   background-size: auto, 200px 170px, 200px 170px, 200px 170px, 200px 170px, auto;
   background-attachment: fixed;
 }
+body[data-world="city"] { background: linear-gradient(#b98bb0, #f4a37c 150px, #fde6d6 320px); } /* evening sky */
 /* the board's thick bottom edge in the colour of the ground */
 body[data-world="autumn"] #board { box-shadow: 0 6px 0 #7d7a2e, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="savanna"] #board { box-shadow: 0 6px 0 #a8853c, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="winter"] #board { box-shadow: 0 6px 0 #a9bccd, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="desert"] #board { box-shadow: 0 6px 0 #b9824a, 0 10px 24px rgba(0,0,0,.2); }
+body[data-world="city"] #board { box-shadow: 0 6px 0 #7f7870, 0 10px 24px rgba(30,20,60,.3); }
 body[data-world="moon"] #board { box-shadow: 0 6px 0 #6d6f7c, 0 10px 24px rgba(0,0,0,.5); }

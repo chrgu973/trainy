@@ -12,7 +12,8 @@
 //   G  gate, K  lever (configured in `gates`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
-// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, signal (missing = 0).
+// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, signal,
+//        ySwitch, sideSwitch (missing = 0).
 //        Bridges go only on water and water takes only bridges. A bridge collapses under a train
 //        heavier than its max: woodBridge 3, steelBridge 6.
 // train: { wagons, load } (default 2 wagons, no load). Weight = 1 (loco) + wagons + load, load <= wagons.
@@ -38,6 +39,9 @@
 // train3:   the same for a third (green) train from `d` to `e` (needs train2).
 // fast:     true in train, train2 or train3 = an express: it drives twice as fast (FAST in js/game.js).
 // signal:   a piece in inv: a straight where the train stops in the middle and waits (WAIT_T).
+// ySwitch, sideSwitch: switches the player places (two curves / straight and curve). They work like
+//           fixed switches; the player sets which branch the first train takes (the arrow).
+// world:    only in js/testlevels.js: which world's look a test level uses (e.g. 'city').
 const LEVELS = [
   // ---------- Sommarängen: the basics ----------
   {
@@ -782,81 +786,6 @@ const LEVELS = [
     ],
     inv: { straight: 9, curve: 10 },
   },
-  {
-    // Three trains share one track; the two switches at its end send them out by turn.
-    id: 'rusningstid',
-    name: 'Rusningstid',
-    tip: 'Nu måste alla tre tågen köra på spåret i mitten, åt samma håll. Växlarna skickar dem åt olika håll i tur och ordning.',
-    map: [
-      'A....#2----e',
-      '....c#1Y-3T#',
-      '.....#T|#|##',
-      'd.Y-Y--Y#1-B',
-      '.....T#|#T##',
-      '..c..##|##T#',
-      'a....T#1---b',
-    ],
-    start: 'E', goal: 'W',
-    train: { wagons: 1 },
-    train2: { start: 'E', goal: 'W', wagons: 1 },
-    train3: { start: 'E', goal: 'W', wagons: 1 },
-    switches: [
-      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
-      { at: [4, 3], stem: 'E', a: 'W', b: 'N', merge: true },
-      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
-      { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
-    ],
-    inv: { straight: 6, curve: 11, cross: 2 },
-  },
-  {
-    // The blue train is an express (twice as fast), but the switch wants the red one first.
-    id: 'snabbtaget',
-    name: 'Snabbtåget',
-    tip: 'Det blå tåget är ett snabbtåg: det kör dubbelt så fort som det röda!',
-    map: [
-      '....##T###',
-      '.c..#T#2-B',
-      'A...##T|##',
-      'c..Y---Y##',
-      '.c..#T#|T#',
-      '...c##T1-b',
-      'a...#T####',
-    ],
-    start: 'E', goal: 'W',
-    train: { wagons: 1 },
-    train2: { start: 'E', goal: 'W', wagons: 1, fast: true },
-    switches: [
-      { at: [3, 3], stem: 'E', a: 'N', b: 'S', merge: true },
-      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
-    ],
-    inv: { straight: 4, curve: 10, cross: 2 },
-  },
-  {
-    // Signals: three trains on one shared track again, but here waiting is the main tool.
-    id: 'rott-ljus',
-    name: 'Rött ljus',
-    tip: 'Ny bit: signalen! Ett tåg som kör över en signal stannar en stund och kör sedan vidare.',
-    map: [
-      'e----3#....d',
-      '#T2-Y4#.....',
-      'T#|#|#T.....',
-      'B-4#Y--Y-Yca',
-      '#T##|#T.....',
-      'T###|##.....',
-      'b---4##...cA',
-    ],
-    start: 'W', goal: 'E',
-    train: { wagons: 1 },
-    train2: { start: 'W', goal: 'E', wagons: 1 },
-    train3: { start: 'W', goal: 'E', wagons: 1 },
-    switches: [
-      { at: [9, 3], stem: 'W', a: 'N', b: 'S', merge: true },
-      { at: [7, 3], stem: 'W', a: 'E', b: 'N', merge: true },
-      { at: [4, 3], stem: 'E', a: 'N', b: 'S' },
-      { at: [4, 1], stem: 'S', a: 'W', b: 'E' },
-    ],
-    inv: { straight: 3, curve: 7, cross: 1, signal: 3 },
-  },
   // ---------- Månen: every level harder than Långa vägen ----------
   {
     id: 'klippvagen',
@@ -1004,6 +933,82 @@ const LEVELS = [
     start: 'E', goal: 'W',
     tunnels: [[[3, 0, 'S'], [6, 2, 'W']], [[2, 4, 'E'], [6, 5, 'N']]],
     inv: { straight: 18, curve: 12, cross: 1 },
+  },
+  // ---------- Storstaden: several trains, express and signals; the hardest ----------
+  {
+    // Signals: three trains on one shared track again, but here waiting is the main tool.
+    id: 'rott-ljus',
+    name: 'Rött ljus',
+    tip: 'Ny bit: signalen! Ett tåg som kör över en signal stannar en stund och kör sedan vidare.',
+    map: [
+      'e----3#....d',
+      '#T2-Y4#.....',
+      'T#|#|#T.....',
+      'B-4#Y--Y-Yca',
+      '#T##|#T.....',
+      'T###|##.....',
+      'b---4##...cA',
+    ],
+    start: 'W', goal: 'E',
+    train: { wagons: 1 },
+    train2: { start: 'W', goal: 'E', wagons: 1 },
+    train3: { start: 'W', goal: 'E', wagons: 1 },
+    switches: [
+      { at: [9, 3], stem: 'W', a: 'N', b: 'S', merge: true },
+      { at: [7, 3], stem: 'W', a: 'E', b: 'N', merge: true },
+      { at: [4, 3], stem: 'E', a: 'N', b: 'S' },
+      { at: [4, 1], stem: 'S', a: 'W', b: 'E' },
+    ],
+    inv: { straight: 3, curve: 7, cross: 1, signal: 3 },
+  },
+  {
+    // The blue train is an express (twice as fast), but the switch wants the red one first.
+    id: 'snabbtaget',
+    name: 'Snabbtåget',
+    tip: 'Det blå tåget är ett snabbtåg: det kör dubbelt så fort som det röda!',
+    map: [
+      '....##T###',
+      '.c..#T#2-B',
+      'A...##T|##',
+      'c..Y---Y##',
+      '.c..#T#|T#',
+      '...c##T1-b',
+      'a...#T####',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1, fast: true },
+    switches: [
+      { at: [3, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+    ],
+    inv: { straight: 4, curve: 10, cross: 2 },
+  },
+  {
+    // Three trains share one track; the two switches at its end send them out by turn.
+    id: 'rusningstid',
+    name: 'Rusningstid',
+    tip: 'Nu måste alla tre tågen köra på spåret i mitten, åt samma håll. Växlarna skickar dem åt olika håll i tur och ordning.',
+    map: [
+      'A....#2----e',
+      '....c#1Y-3T#',
+      '.....#T|#|##',
+      'd.Y-Y--Y#1-B',
+      '.....T#|#T##',
+      '..c..##|##T#',
+      'a....T#1---b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    train3: { start: 'E', goal: 'W', wagons: 1 },
+    switches: [
+      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [4, 3], stem: 'E', a: 'W', b: 'N', merge: true },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+      { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
+    ],
+    inv: { straight: 6, curve: 11, cross: 2 },
   },
 ];
 

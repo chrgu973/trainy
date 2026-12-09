@@ -13,9 +13,24 @@ const FIXED = {
   '1': { type: 'curve', o: 0 }, '2': { type: 'curve', o: 1 }, '3': { type: 'curve', o: 2 }, '4': { type: 'curve', o: 3 },
 };
 // A signal is a straight piece where the train stops in the middle and waits WAIT_T.
-const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal'];
-const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro', signal: 'Signal' };
-const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2, signal: 2 };
+// Switches the player places: ySwitch (two curves out of the stem) and sideSwitch (straight on
+// and a curve). o = 2 * shape + first: the shape gives the stem side (and for the side switch
+// which way the curve goes), `first` which branch the first train from the stem takes; after
+// that the branches take turns, like the fixed switches. A train from a branch goes to the stem.
+const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal', 'ySwitch', 'sideSwitch'];
+const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro', signal: 'Signal',
+  ySwitch: 'Y-växel', sideSwitch: 'Växel' };
+const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2, signal: 2, ySwitch: 8, sideSwitch: 16 };
+const isSwitchPiece = (t) => t === 'ySwitch' || t === 'sideSwitch';
+// { stem, a, b } of a placed switch: a = the branch the first train from the stem takes
+function pieceSwitch(p) {
+  if (p.type === 'ySwitch') {
+    const stem = p.o >> 1, l = (stem + 1) % 4, r = (stem + 3) % 4;
+    return p.o & 1 ? { stem, a: r, b: l } : { stem, a: l, b: r };
+  }
+  const stem = (p.o >> 1) & 3, curve = p.o >> 3 ? (stem + 3) % 4 : (stem + 1) % 4, straight = (stem + 2) % 4;
+  return p.o & 1 ? { stem, a: curve, b: straight } : { stem, a: straight, b: curve };
+}
 // Bridges are straight pieces that go only on water (and water takes only bridges).
 // The value is the heaviest train the bridge carries. Train weight = 1 (loco) + wagons + load.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
@@ -26,11 +41,17 @@ const CLIMB_MAX = 4;
 
 const TRAIN_SPEED = 2.0;   // cells per second
 const CAR_GAP = 0.72;      // distance between car centres (cells)
-const SAVE_KEY = 'tagbanan-save-v1';
+// Test levels (js/testlevels.js, listed in .gitignore so it is never published) open with
+// index.html?test on the local copy. They replace the level list, all are open and they have
+// their own save, so they never mix with the real levels. Without the file ?test does nothing.
+const TEST_MODE = typeof TEST_LEVELS !== 'undefined';
+if (TEST_MODE) LEVELS.splice(0, LEVELS.length, ...TEST_LEVELS);
+const SAVE_KEY = TEST_MODE ? 'tagbanan-test-v1' : 'tagbanan-save-v1';
 
 // ---------- Track geometry ----------
 // straight o: 0 = N-S, 1 = E-W. curve o: connects side o and side o+1. cross: both straights.
 function connections(p) {
+  if (isSwitchPiece(p.type)) { const sw = pieceSwitch(p); return [[sw.stem, sw.a], [sw.stem, sw.b]]; }
   if (p.type === 'straight' || p.type === 'signal' || isBridge(p.type)) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[N, S], [E, W]];
@@ -79,6 +100,11 @@ const THEMES = {
   moon: { ground: ['#d4d5db', '#9c9eaa'], blades: ['rgba(70,70,90,.35)', 'rgba(255,255,255,.55)'], craters: true, specks: true, chasm: true,
     water: ['#2b1f4a', '#0d0a1c'], bank: '#6d6f7c', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,255,255,.28)', bevel: ['rgba(255,255,255,.8)', 'rgba(40,40,60,.45)'],
     tree: 'dome', rock: ['#e6e6ec', '#a5a6b1', '#575864'], hill: ['#e2e3e8', '#b3b4bf', '#717381'], bush: ['#8c8e9a', '#c9cad2'], air: [], page: 'moon' },
+  // Storstaden at dusk: paved squares, rocks are buildings (roofs seen from above, lit
+  // skylights), trees are street trees in iron grates, water is a canal
+  city: { ground: ['#c9c2b8', '#a39b92'], blades: ['rgba(70,60,55,.3)', 'rgba(255,250,240,.45)'], specks: true, paving: true, dusk: true,
+    water: ['#3f7f95', '#24546a'], bank: '#d9d2c6', canopy: ['#8fd36b', '#3f9a4d', '#1f5f2e'], high: 'rgba(255,245,230,.3)', bevel: ['rgba(255,250,240,.75)', 'rgba(60,50,45,.45)'],
+    tree: 'street', rock: ROCK_GREY, hill: ['#a9d98a', '#6faa55', '#3f6f33'], bush: ['#4f8a3a', '#7cc75a'], air: ['clouds', 'birds'], page: 'city' },
 };
 // The setting of the level on screen: its world (own levels are always in Sommarängen)
 const theme = () => THEMES[(!custom && levelWorld(levelIndex)?.key) || 'summer'];
@@ -130,7 +156,7 @@ function writeSave() {
 let save = loadSave();
 // Secret test link: index.html?alla opens every level. Not saved, so the
 // normal unlock order is back as soon as the page is opened without it.
-const UNLOCK_ALL = new URLSearchParams(location.search).has('alla');
+const UNLOCK_ALL = TEST_MODE || new URLSearchParams(location.search).has('alla');
 
 // Stars: 1 for reaching the goal, 2 with some coins, 3 only with every coin
 // (same rule as own levels in js/editor.js; most levels have 2 coins, some more).
@@ -318,7 +344,7 @@ let cells = [];            // parsed cells
 let startCell = null, goalCell = null, startDir = E, goalSide = W;
 let placed = new Map();    // cell index -> { type, o }
 let selected = 'straight';
-const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1, signal: 1 };
+const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1, signal: 1, ySwitch: 4, sideSwitch: 6 };
 let hover = null;          // { x, y }
 let mode = 'build';        // 'build' | 'run' | 'result'
 let run = null;            // active run data
@@ -362,7 +388,7 @@ let custom = null;
 function loadLevel(i) {
   custom = null;
   levelIndex = i;
-  openLevel(LEVELS[i], `Bana ${i + 1}: ${LEVELS[i].name}`, LEVELS[i].tip);
+  openLevel(LEVELS[i], `${TEST_MODE ? 'Test' : 'Bana'} ${i + 1}: ${LEVELS[i].name}`, LEVELS[i].tip);
 }
 
 // Show a level definition on the board, ready to build on
@@ -534,7 +560,7 @@ function showScreen(which) {
   // The editor has its own panel in place of the piece panel
   $('panel').classList.toggle('hidden', mode === 'edit');
   $('editPanel').classList.toggle('hidden', mode !== 'edit');
-  if (which === 'levels') { buildLevelGrid(); $('levelTitle').textContent = ''; }
+  if (which === 'levels') { buildLevelGrid(); $('levelTitle').textContent = TEST_MODE ? 'Testbanor' : ''; }
   if (which === 'mine') { buildMyLevels(); $('levelTitle').textContent = ''; }
 }
 
@@ -581,6 +607,7 @@ function updateUI() {
   btn.className = 'big ' + (running ? 'stop' : 'go');
   $('btnClear').disabled = running;
   $('btnBackToEdit').classList.toggle('hidden', !(custom && custom.kind === 'test'));
+  $('helpSwitch').classList.toggle('hidden', !(invCount('ySwitch') || invCount('sideSwitch')));
   $('btnBackToEdit').disabled = running;
   const total = cells.filter((c) => c.coin).length;
   const got = run ? run.coinsTaken.size : 0;
@@ -606,10 +633,16 @@ const WORLDS = [
   { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
   { key: 'desert', name: 'Öknen', start: 'motet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
+  { key: 'city', name: 'Storstaden', start: 'rott-ljus' },
 ];
 function levelWorld(i) {
+  const lv = LEVELS[i];
+  if (lv && lv.world) return WORLDS.find((wd) => wd.key === lv.world) || null; // test levels name their world
   let w = null;
-  for (const wd of WORLDS) if (i >= LEVELS.findIndex((lv) => lv.id === wd.start)) w = wd;
+  for (const wd of WORLDS) {
+    const s = LEVELS.findIndex((l) => l.id === wd.start);
+    if (s >= 0 && i >= s) w = wd;
+  }
   return w;
 }
 
@@ -669,8 +702,10 @@ function flashError(c) {
   if (c) errorFlash = { idx: c.y * cols + c.x, t: 0.4 };
 }
 
+// Rotating a switch turns its shape and keeps which branch is first (the arrow)
+const rotStep = (t) => (isSwitchPiece(t) ? 2 : 1);
 function rotateGhost() {
-  ghostO[selected] = (ghostO[selected] + 1) % ORIENTS[selected];
+  ghostO[selected] = (ghostO[selected] + rotStep(selected)) % ORIENTS[selected];
   Sound.rotate();
   updateUI();
 }
@@ -681,7 +716,9 @@ function tapCell(c) {
   const idx = c.y * cols + c.x;
   const p = placed.get(idx);
   if (p) {
-    if (ORIENTS[p.type] > 1) { p.o = (p.o + 1) % ORIENTS[p.type]; ghostO[p.type] = p.o; Sound.rotate(); updateUI(); }
+    // A placed switch: tapping it turns its arrow to the other branch (rotate it with R or the wheel)
+    if (isSwitchPiece(p.type)) { p.o ^= 1; ghostO[p.type] = p.o; Sound.rotate(); updateUI(); }
+    else if (ORIENTS[p.type] > 1) { p.o = (p.o + 1) % ORIENTS[p.type]; ghostO[p.type] = p.o; Sound.rotate(); updateUI(); }
     return;
   }
   if (!canBuildOn(c)) return flashError(c);
@@ -772,7 +809,7 @@ canvas.addEventListener('wheel', (ev) => {
   const c = cellFromEvent(ev);
   const p = c && placed.get(c.y * cols + c.x);
   if (p && ORIENTS[p.type] > 1) {
-    const step = ev.deltaY > 0 ? 1 : ORIENTS[p.type] - 1;
+    const step = ev.deltaY > 0 ? rotStep(p.type) : ORIENTS[p.type] - rotStep(p.type);
     p.o = (p.o + step) % ORIENTS[p.type];
     Sound.rotate();
   } else {
@@ -784,7 +821,7 @@ window.addEventListener('keydown', (ev) => {
   if (!L || !$('overlay').classList.contains('hidden') || $('gameScreen').classList.contains('hidden')) return;
   if (mode === 'edit' || /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
   if (ev.key === 'r' || ev.key === 'R') { if (mode === 'build') rotateGhost(); }
-  else if (/^[1-5]$/.test(ev.key)) {
+  else if (/^[1-8]$/.test(ev.key)) {
     const t = PIECE_TYPES[+ev.key - 1];
     if (invCount(t) > 0) { selected = t; updateUI(); }
   } else if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); toggleRun(); }
@@ -901,6 +938,15 @@ function stepTrain(tr, sh) {
   }
   const p = pieceAt(c);
   if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
+  if (isSwitchPiece(p.type)) {
+    // Like a fixed switch; its state is kept per cell ('p' + index, also in the run's toggles)
+    const sw = pieceSwitch(p), k = 'p' + idx;
+    let ex;
+    if (entry === sw.stem) { ex = sh.psw[k] ? sw.b : sw.a; sh.psw[k] = sh.psw[k] ? 0 : 1; }
+    else if (entry === sw.a || entry === sw.b) ex = sw.stem;
+    else return fail('mismatch');
+    return move({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', toggle: entry === sw.stem ? k : -1 }, ex);
+  }
   const ex = exitFor(p, entry);
   if (ex < 0) return fail('mismatch');
   if (isBridge(p.type) && weight() > BRIDGE_MAX[p.type]) {
@@ -918,7 +964,8 @@ function stepTrain(tr, sh) {
 }
 
 function simulate() {
-  const sh = { sw: (L.switches || []).map(() => 0), open: 0 };
+  const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0 };
+  const pswKey = () => Object.keys(sh.psw).sort().map((k) => k + sh.psw[k]).join();
   const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load,
     t: 0.5 / td.speed, times: [0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
   // Endless loop: the whole state comes back (where every train is, how far apart in time, the
@@ -932,12 +979,12 @@ function simulate() {
     const tr = live.reduce((a, b) => (b.t < a.t ? b : a));
     if (loopEnd === Infinity) {
       const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
-        '|' + sh.sw.join('') + '|' + sh.open;
+        '|' + sh.sw.join('') + pswKey() + '|' + sh.open;
       if (seen.has(key)) loopEnd = 2 * tr.t - seen.get(key);
       else seen.set(key, tr.t);
       // Two trains circling with periods that never line up: stop when every moving train has
       // been round the same state three times.
-      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${sh.sw.join('')},${sh.open}`;
+      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${sh.sw.join('')}${pswKey()},${sh.open}`;
       tr.own.set(own, (tr.own.get(own) || 0) + 1);
       if (loopEnd === Infinity && live.every((o) => [...o.own.values()].some((n) => n >= 3))) loopEnd = tr.t;
     }
@@ -1081,7 +1128,7 @@ function startRun() {
     const loadEvents = [];
     p.segs.forEach((s, j) => {
       const mid = p.times[j] + segTime(s) / 2;
-      if (s.toggle >= 0) toggles.push({ k: s.toggle, t: mid });
+      if (s.toggle !== undefined && s.toggle !== -1) toggles.push({ k: s.toggle, t: mid });
       if (s.lever >= 0) gateEvents.push({ k: s.lever, t: p.times[j] });
       if (s.cargo) loadEvents.push({ ...s.cargo, t: mid, x: s.x, y: s.y });
     });
@@ -1542,6 +1589,32 @@ function drawTrack(g, conns, px, py, s, st, bridge = null) {
 function drawPiece(g, p, px, py, s, st) {
   drawTrack(g, connections(p), px, py, s, st, isBridge(p.type) ? p.type : null);
   if (p.type === 'signal') drawSignalPost(g, px, py, s, p.o, false);
+  if (isSwitchPiece(p.type)) drawSwitchArrow(g, px, py, s, pieceSwitch(p).a);
+}
+
+// Yellow arrow at the end of the branch the next train from the stem takes (any canvas)
+function drawSwitchArrow(g, px, py, s, side) {
+  const x = px + s * (0.5 + DX[side] * 0.3), y = py + s * (0.5 + DY[side] * 0.3);
+  g.save();
+  g.translate(x, y); g.rotate(Math.atan2(DY[side], DX[side]));
+  g.beginPath(); g.moveTo(s * 0.13, 0); g.lineTo(-s * 0.07, -s * 0.12); g.lineTo(-s * 0.07, s * 0.12); g.closePath();
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.save(); g.translate(s * 0.02, s * 0.03); g.fill(); g.restore();
+  g.fillStyle = '#f1c40f'; g.strokeStyle = '#7d6608'; g.lineWidth = Math.max(1, s * 0.025);
+  g.fill(); g.stroke();
+  g.restore();
+}
+
+// A switch the player placed: the branch it is set to in full, the other one faded, and the arrow
+function drawPlacedSwitch(p, px, py, idx) {
+  const sw = pieceSwitch(p);
+  const state = switchState('p' + idx);
+  const active = state ? sw.b : sw.a, idle = state ? sw.a : sw.b;
+  ctx.globalAlpha = 0.5;
+  blitTrack([[sw.stem, idle]], 'player', px, py);
+  ctx.globalAlpha = 1;
+  blitTrack([[sw.stem, active]], 'player', px, py);
+  drawSwitchArrow(ctx, px, py, CS, active);
 }
 
 // The segment a train is waiting in at time t (at a signal), or null
@@ -1638,6 +1711,7 @@ function buildBackground() {
       g.strokeStyle = r() < 0.5 ? th.blades[0] : th.blades[1];
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * h * 0.6, y - h); g.stroke();
     }
+    if (th.paving && c.terrain !== 'water') drawPaving(g, c, px, py, s);
     if (c.terrain === 'water') drawWaterBase(g, c, px, py, s);
   }
   // High ground: shadows on the low ground, then the sloping edges; then what stands on the ground
@@ -1651,12 +1725,119 @@ function buildBackground() {
     else if (free && th.tufts && c.seed > 0.55) drawTuft(g, c, px, py, s);
     else if (free && th.pebbles) drawPebbles(g, c, px, py, s);
     else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
-    if (c.terrain === 'rock') drawRock(g, c, px, py, s);
+    if (c.terrain === 'rock') (th.paving ? drawBuilding : drawRock)(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, c, px, py, s);
     if (c.portal) {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
     }
+  }
+  if (th.dusk) { // evening light: warm from the top-left, blue towards the bottom-right
+    const dg = g.createLinearGradient(0, 0, W, H);
+    dg.addColorStop(0, 'rgba(255,170,90,.16)'); dg.addColorStop(1, 'rgba(70,60,150,.2)');
+    g.fillStyle = dg; g.fillRect(0, 0, W, H);
+  }
+}
+
+// ----- Storstaden -----
+// Paving stones: a tile grid in every cell, now and then a manhole cover or a drain
+function drawPaving(g, c, px, py, s) {
+  g.strokeStyle = 'rgba(80,70,60,.16)'; g.lineWidth = Math.max(1, s * 0.01);
+  g.beginPath();
+  for (let k = 1; k < 4; k++) {
+    g.moveTo(px, py + s * k / 4); g.lineTo(px + s, py + s * k / 4);
+    const off = (k % 2) * s / 8;  // bricks: every other row shifted
+    for (let j = 0; j < 4; j++) { const x = px + off + s * j / 4; g.moveTo(x, py + s * (k - 1) / 4); g.lineTo(x, py + s * k / 4); }
+  }
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.18)'; g.strokeRect(px + 0.5, py + 0.5, s - 1, s - 1);
+  const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
+  if (!free) return;
+  if (c.seed > 0.86) { // manhole cover
+    const x = px + s * 0.5, y = py + s * 0.5, R = s * 0.15;
+    g.fillStyle = '#6f6a66'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(30,25,20,.45)'; g.lineWidth = Math.max(1, s * 0.012);
+    g.beginPath(); g.arc(x, y, R * 0.7, 0, 7); g.moveTo(x - R * 0.7, y); g.lineTo(x + R * 0.7, y); g.moveTo(x, y - R * 0.7); g.lineTo(x, y + R * 0.7); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(x, y, R, Math.PI, Math.PI * 1.5); g.stroke();
+  } else if (c.seed > 0.74) { // drain grate
+    const x = px + s * 0.3, y = py + s * 0.62;
+    g.fillStyle = '#5d5853'; g.fillRect(x, y, s * 0.2, s * 0.1);
+    g.strokeStyle = 'rgba(20,15,10,.6)'; g.lineWidth = Math.max(1, s * 0.01);
+    g.beginPath(); for (let k = 1; k < 5; k++) { g.moveTo(x + s * 0.04 * k, y); g.lineTo(x + s * 0.04 * k, y + s * 0.1); } g.stroke();
+  }
+}
+
+// A building seen from above: neighbouring rock cells are one building, so only its outer
+// sides get a parapet and a long evening shadow. Colour per building; on the roof a lit
+// skylight, an air-conditioning unit, a water tank or a small roof garden.
+const ROOFS = [['#b5574b', '#8e3f36'], ['#8a8f98', '#646a73'], ['#c99a58', '#a37838'], ['#5f8f8a', '#436b67'], ['#9c7bb0', '#76588a']];
+function buildingOf(c) {
+  // the smallest cell index of the connected rock cells (cached per cell)
+  if (c.block !== undefined) return c.block;
+  const seen = [c], ids = [c.y * cols + c.x];
+  for (let k = 0; k < seen.length; k++) {
+    for (let side = 0; side < 4; side++) {
+      const n = cellAt(seen[k].x + DX[side], seen[k].y + DY[side]);
+      if (n && n.terrain === 'rock' && !seen.includes(n)) { seen.push(n); ids.push(n.y * cols + n.x); }
+    }
+  }
+  const b = Math.min(...ids);
+  for (const n of seen) n.block = b;
+  return b;
+}
+function drawBuilding(g, c, px, py, s) {
+  const rockAt = (side) => { const n = cellAt(c.x + DX[side], c.y + DY[side]); return !!n && n.terrain === 'rock'; };
+  const roof = ROOFS[Math.floor(hash(buildingOf(c)) * ROOFS.length)];
+  const inset = s * 0.05, x0 = px + (rockAt(W) ? 0 : inset), y0 = py + (rockAt(N) ? 0 : inset);
+  const x1 = px + s - (rockAt(E) ? 0 : inset), y1 = py + s - (rockAt(S) ? 0 : inset);
+  // long shadow towards the bottom-right on the street
+  g.fillStyle = 'rgba(30,25,50,.3)';
+  if (!rockAt(S)) g.fillRect(x0 + s * 0.12, y1, x1 - x0, s * 0.14);
+  if (!rockAt(E)) g.fillRect(x1, y0 + s * 0.12, s * 0.14, y1 - y0);
+  const gr = g.createLinearGradient(0, 0, cols * s, rows * s); // across the board, so a roof has no seams
+  gr.addColorStop(0, roof[0]); gr.addColorStop(1, roof[1]);
+  g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  // parapet on the outer sides: light on the north and west, dark on the south and east
+  const p = s * 0.05;
+  g.fillStyle = 'rgba(255,255,255,.28)';
+  if (!rockAt(N)) g.fillRect(x0, y0, x1 - x0, p);
+  if (!rockAt(W)) g.fillRect(x0, y0, p, y1 - y0);
+  g.fillStyle = 'rgba(0,0,0,.22)';
+  if (!rockAt(S)) g.fillRect(x0, y1 - p, x1 - x0, p);
+  if (!rockAt(E)) g.fillRect(x1 - p, y0, p, y1 - y0);
+  const r = rng(c.seed + 0.5), kind = Math.floor(c.seed * 5);
+  const cx = px + s * (0.35 + r() * 0.3), cy = py + s * (0.35 + r() * 0.3);
+  if (kind === 0 || kind === 3) { // lit skylight
+    const w = s * 0.26, h = s * 0.18;
+    const gl = g.createRadialGradient(cx, cy, 0, cx, cy, s * 0.3);
+    gl.addColorStop(0, 'rgba(255,215,120,.45)'); gl.addColorStop(1, 'rgba(255,215,120,0)');
+    g.fillStyle = gl; g.fillRect(cx - s * 0.3, cy - s * 0.3, s * 0.6, s * 0.6);
+    g.fillStyle = '#ffe08a'; g.fillRect(cx - w / 2, cy - h / 2, w, h);
+    g.strokeStyle = 'rgba(90,70,40,.6)'; g.lineWidth = Math.max(1, s * 0.012);
+    g.strokeRect(cx - w / 2, cy - h / 2, w, h);
+    g.beginPath(); g.moveTo(cx, cy - h / 2); g.lineTo(cx, cy + h / 2); g.stroke();
+  } else if (kind === 1) { // air-conditioning unit with a fan
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx - s * 0.11, cy - s * 0.07, s * 0.26, s * 0.2);
+    g.fillStyle = '#d8dce0'; g.fillRect(cx - s * 0.13, cy - s * 0.1, s * 0.26, s * 0.2);
+    g.fillStyle = '#7d858c'; g.beginPath(); g.arc(cx - s * 0.04, cy, s * 0.06, 0, 7); g.fill();
+    g.strokeStyle = '#d8dce0'; g.lineWidth = Math.max(1, s * 0.01);
+    g.beginPath(); g.moveTo(cx - s * 0.1, cy); g.lineTo(cx + s * 0.02, cy); g.moveTo(cx - s * 0.04, cy - s * 0.06); g.lineTo(cx - s * 0.04, cy + s * 0.06); g.stroke();
+  } else if (kind === 2) { // round water tank
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(cx + s * 0.03, cy + s * 0.04, s * 0.12, 0, 7); g.fill();
+    const tg = g.createRadialGradient(cx - s * 0.04, cy - s * 0.04, s * 0.01, cx, cy, s * 0.12);
+    tg.addColorStop(0, '#9c8a73'); tg.addColorStop(1, '#5e4f3d');
+    g.fillStyle = tg; g.beginPath(); g.arc(cx, cy, s * 0.12, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(40,30,20,.5)'; g.lineWidth = Math.max(1, s * 0.01);
+    g.beginPath(); g.arc(cx, cy, s * 0.08, 0, 7); g.stroke();
+  } else { // small roof garden
+    g.fillStyle = '#5f8f3e'; g.fillRect(cx - s * 0.14, cy - s * 0.1, s * 0.28, s * 0.2);
+    for (let k = 0; k < 4; k++) {
+      g.fillStyle = k % 2 ? '#86c35a' : '#4f7f33';
+      g.beginPath(); g.arc(cx - s * 0.09 + k * s * 0.06, cy + (k % 2 ? -0.03 : 0.03) * s, s * 0.04, 0, 7); g.fill();
+    }
+  }
+  if (c.seed > 0.55 && c.seed < 0.62) { // a red warning light on a tall building
+    g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(x1 - s * 0.14, y0 + s * 0.14, s * 0.025, 0, 7); g.fill();
   }
 }
 
@@ -1927,6 +2108,15 @@ function drawTreeBase(g, c, px, py, s) {
     g.fillStyle = 'rgba(0,0,0,.2)';
     roundRectPath(g, -s * 0.07, -s * 0.02, s * 0.14, s * 0.6, s * 0.07); g.fill();
     g.restore();
+    return;
+  }
+  if (kind === 'street') {          // street tree: a square iron grate in the paving, then the shadow
+    g.fillStyle = '#4a4540';
+    g.fillRect(px + s * 0.3, py + s * 0.3, s * 0.4, s * 0.4);
+    g.strokeStyle = 'rgba(20,15,10,.6)'; g.lineWidth = Math.max(1, s * 0.01);
+    g.strokeRect(px + s * 0.3, py + s * 0.3, s * 0.4, s * 0.4);
+    g.fillStyle = 'rgba(30,25,50,.3)';
+    g.beginPath(); g.ellipse(px + s * 0.62, py + s * 0.64, s * 0.36, s * 0.3, 0.3, 0, 7); g.fill();
     return;
   }
   if (kind === 'dome') {            // shadow and the metal ring the dome stands on
@@ -3155,6 +3345,7 @@ function draw() {
     const p = placed.get(idx);
     const collapsed = run && run.ended && run.bridge && run.bridge.idx === idx;
     if (p && collapsed) drawDebris(px, py, p.type);
+    else if (p && isSwitchPiece(p.type)) drawPlacedSwitch(p, px, py, idx);
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
     if (p && p.type === 'signal') drawSignalPost(ctx, px, py, s, p.o, !!run && run.trains.some((tr) => { const w = waitingAt(tr, run.t); return w && w.x === c.x && w.y === c.y; }));
     if (c.cargo) drawCargo(c, px, py);
@@ -3182,6 +3373,7 @@ function draw() {
       ctx.globalAlpha = 0.55;
       blitTrack(connections({ type: selected, o: ghostO[selected] }), ok ? 'player' : 'bad', px, py, ok && isBridge(selected) ? selected : null);
       if (selected === 'signal') drawSignalPost(ctx, px, py, s, ghostO[selected], false);
+      if (isSwitchPiece(selected)) drawSwitchArrow(ctx, px, py, s, pieceSwitch({ type: selected, o: ghostO[selected] }).a);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = ok ? 'rgba(255,255,255,.85)' : 'rgba(231,76,60,.9)'; ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);

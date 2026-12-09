@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2026-12-08. Read this first in a new session.
+Last updated 2026-12-09. Read this first in a new session.
 Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
 ## Done
@@ -24,7 +24,12 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   red sandstone, cactuses, an oasis, a tumbleweed now and then. Månen: grey dust with
   craters, crevasses with glowing crystals instead of water (bridges still go over them),
   glass domes and radar dishes instead of trees, no clouds or birds, a starry page with the
-  Earth. The page around the board and the board's edge follow the world (`body[data-world]`).
+  Earth. Storstaden (2026-12-09, the hardest levels): a city at dusk, paving stones with
+  manholes and drains, rocks are buildings seen from above (neighbouring rock cells are one
+  building with one roof colour, a parapet and a long evening shadow; lit skylights, AC
+  units, water tanks, roof gardens), trees are street trees in iron grates, water is a canal,
+  warm-to-blue evening light over the board, an evening-sky page.
+  The page around the board and the board's edge follow the world (`body[data-world]`).
   Own levels in the editor are always in Sommarängen.
 - **Gates and levers**: a gate (`G`) is closed until the train has passed its lever (`K`).
 - **Hills** (2026-12-03, graphics redone 2026-12-07): a level's `high` layer marks high ground
@@ -72,13 +77,31 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   green. The verifier reports "signals as straights" (the level with every signal replaced by
   a straight). The editor does not offer signals yet. The free-cell option for signals is only
   tried when signals are left, so the random blind runs of older levels are unchanged.
+- **Test levels** (2026-12-09): candidates live in `js/testlevels.js` (in `.gitignore`, so
+  never published) and open with `index.html?test` on the local copy. `index.html` loads the
+  file only with `?test`; then they replace the level list, are all open, titled "Test n",
+  and use their own save key (`tagbanan-test-v1`). On the public site `?test` does nothing.
+  A test level may set `world` for its look. Check them with
+  `node tools/verify-levels.js js/testlevels.js` before the user plays them; the user picks
+  which to keep (they move to `js/levels.js` with a permanent id).
+- **Switches the player places** (2026-12-09): pieces `ySwitch` ("Y-växel", two curves out
+  of the stem, 8 orientations) and `sideSwitch` ("Växel", straight on and a curve, 16). They
+  work like fixed switches: from the stem the first train takes the branch with the arrow,
+  then the branches take turns; from a branch a train goes to the stem. `o = 2 * shape +
+  first` (`pieceSwitch()` in `js/game.js` and the verifier). R/wheel/tapping the piece button
+  turns the shape and keeps the arrow; tapping a placed switch turns its arrow. The idle
+  branch is drawn faded; a help line under the pieces appears on levels with switch pieces.
+  The verifier tries every switch orientation on a free cell (only while switches are left,
+  so the results for older levels are identical, checked on all 53) and reports "switches as
+  straights". Switch pieces make the search much bigger: keep boards small.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **53 levels in six worlds**, ordered by difficulty within each world:
+- **53 levels in seven worlds**, ordered by difficulty within each world:
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
-  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–45 (two and three
-  trains, express, signal), Månen 46–53 (hardest).
+  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–42 (two and three
+  trains), Månen 43–50, Storstaden 51–53 (2026-12-09: Rött ljus, Snabbtåget, Rusningstid,
+  the three hardest by rating, moved there after Månen).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -92,7 +115,7 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   solution; the verifier finds the tunnels, the crossings and the load stations all needed.
   To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see
   below).
-  43 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, **rated 5**, the first 5:
+  Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, **rated 5**, the first 5:
   "the longest I have tried to figure one out"): the first
   three-train level, built on Vem först? (rated 4): all three trains share one track, and
   the switches at its end send them out in turn. One solution; the switches and the
@@ -102,12 +125,12 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   way. "Much easier": green's corner left it only one route, so green set the order, and red
   had to come before blue; after that it was straightforward. Lesson (as with Ökenfrakt): a
   train with only one possible route gives the plan away; every train needs real choices.
-  44 Snabbtåget (2026-12-09, 6.27, 16 pieces, **rated 5**, not solved yet: found a route with 3
-  coins, and one with all 4 where the express catches up with the red train and crashes): two
-  trains, the blue one is an express. One solution (4 coins). The speed rules out routes rather than being needed by the
+  Snabbtåget (2026-12-09, 6.27, 16 pieces, **rated 5**, "a 5 for sure" after solving it; on
+  the way: a route with 3 coins, and one with all 4 where the express caught up with the red
+  train and crashed): two trains, the blue one is an express. One solution (4 coins). The speed rules out routes rather than being needed by the
   solution: with both trains slow there are 27 solutions, the intended one among them; with the
   express the other 26 crash (game and verifier agree on all 27).
-  45 Rött ljus (2026-12-09, 6.15, 14 pieces, **rated 4**, "fun"): three trains, introduces the
+  Rött ljus (2026-12-09, 6.15, 14 pieces, **rated 4**, "fun"): three trains, introduces the
   signal. One solution (2 coins); unsolvable with the signals as straights. Like Vem först?
   (also 6.15, rated 4), the measure underrates delays and order between trains.
   Stars (fixed 2026-12-09): 3 stars only with every coin, 2 with some (same rule as own
@@ -172,17 +195,17 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   icons on canvas.
 
 ## A level that is really difficulty 5
-The first 5 (2026-12-09): 43 Rusningstid, three trains on one shared track (score 7.30).
-The second (same day): 44 Snabbtåget, two trains where the blue one drives twice as fast
+The first 5 (2026-12-09): Rusningstid (now 53), three trains on one shared track (score 7.30).
+The second (same day): Snabbtåget (now 52), two trains where the blue one drives twice as fast
 (score 6.27); the speed turns routes that would work for slow trains into crashes.
 Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Attempts designed with the calibrated measure
 (`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 51 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 52 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 53 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
+| 48 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 49 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 50 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
@@ -197,6 +220,21 @@ The player on what was hard (2026-12-09): the timing, not the order. Two trains 
 delayed by exactly the right amount, to arrive in the right order and still not crash.
 Next hard levels: make the delays the puzzle (exact pieces, little room for detours), and
 keep the order deduction as the entry step.
+
+## In progress: test levels to play (2026-12-09)
+In `js/testlevels.js`, all pass the verifier and win in the game. Not played yet, so do not
+describe their solutions. Scores not measured.
+- Test 1 Sidospåret: two trains, the blue one an express, 1 signal, 18 pieces; 2 solutions
+  that differ only in where the signal stands. Unsolvable without the express or the signal.
+- Test 2 Bangården: two trains, express, 2 signals, 13 pieces; one route (10 ways to place
+  the signals on it). Unsolvable with the signals as straights; 46 solutions without the express.
+- Test 3 Centralen: two trains, express, 2 signals and a crossing, 13 pieces; one solution;
+  44 without the express, 4 without crashes.
+- Test 4 Växeln: introduces the switch piece (Y-växel × 2), two trains, 17 pieces; one route
+  (the 2 solutions differ only in the arrow of a switch no train enters from its stem).
+  Unsolvable with the switches as straights.
+Ideas tried and dropped: an express added to Rött ljus or Rusningstid (no solution found
+within the search limits; red as the express in Rusningstid gave hundreds of solutions).
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
