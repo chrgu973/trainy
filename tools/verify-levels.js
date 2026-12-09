@@ -6,7 +6,8 @@
 // a gate (G) is closed until the train has passed its lever (K), then it stays open,
 // high ground (`high`) is reached only by ramps (R); a train heavier than CLIMB_MAX cannot go up
 // a ramp (going down is always fine), and crossing any other edge between high and low crashes.
-// `train2` adds a blue train from a to b; both leave at once and must not touch (solveMulti).
+// `train2` adds a blue train from a to b, `train3` a green one from d to e; all leave at once and
+// must not touch (solveMulti).
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
 const MAIN = require.main === module;
@@ -16,6 +17,7 @@ const JSON_OUT = process.argv[4] === 'json';
 
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 const DIRS = { N: 0, E: 1, S: 2, W: 3 };
+const GOAL_OF = { B: 0, b: 1, e: 2 };  // goal station -> train
 const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
   '1': ['curve', 0], '2': ['curve', 1], '3': ['curve', 2], '4': ['curve', 3] };
 
@@ -41,7 +43,8 @@ let RNG = null;
 // Reads and checks a level: cells, tunnels, switches, gates, load stations, ramps, trains.
 function setup(L, inv) {
   const H = L.map.length, W = L.map[0].length;
-  const cells = []; let start, goal, start2, goal2; let coinCount = 0;
+  const cells = []; let start, goal; let coinCount = 0;
+  const others = { a: null, b: null, d: null, e: null };
   for (let y = 0; y < H; y++) {
     if (L.map[y].length !== W) throw new Error('ragged map in ' + L.name);
     for (let x = 0; x < W; x++) {
@@ -49,8 +52,7 @@ function setup(L, inv) {
       cells.push({ ch, fixed: FIXED[ch] ? { type: FIXED[ch][0], o: FIXED[ch][1] } : null });
       if (ch === 'A') start = [x, y];
       if (ch === 'B') goal = [x, y];
-      if (ch === 'a') start2 = [x, y];
-      if (ch === 'b') goal2 = [x, y];
+      if (ch in others) others[ch] = [x, y];
       if (ch === 'c') coinCount++;
     }
   }
@@ -58,6 +60,9 @@ function setup(L, inv) {
   if (count('A') !== 1 || count('B') !== 1) throw new Error(`${L.name}: needs exactly one A and one B`);
   if (L.train2 ? count('a') !== 1 || count('b') !== 1 : count('a') + count('b') > 0) {
     throw new Error(`${L.name}: a second train needs train2 and exactly one a and one b`);
+  }
+  if (L.train3 ? !L.train2 || count('d') !== 1 || count('e') !== 1 : count('d') + count('e') > 0) {
+    throw new Error(`${L.name}: a third train needs train2, train3 and exactly one d and one e`);
   }
   // Tunnels: portal index -> { side, to: [x, y], outDir }
   const portals = new Map();
@@ -116,14 +121,15 @@ function setup(L, inv) {
   const deliver = L.deliver || 0;
   if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
   const sd = DIRS[L.start], gs = DIRS[L.goal];
-  // All trains: the red one (A to B) and, with train2, the blue one (a to b)
+  // All trains: the red one (A to B), with train2 the blue one (a to b), with train3 the green one (d to e)
   const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver }];
-  if (L.train2) {
-    const t2 = { wagons: 2, load: 0, deliver: 0, ...L.train2 };
-    if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train2 needs start and goal sides`);
-    if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train2 load or deliver`);
-    trains.push({ start: start2, goal: goal2, sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
-  }
+  [[L.train2, 'a', 'b'], [L.train3, 'd', 'e']].forEach(([def, sc, gc], k) => {
+    if (!def) return;
+    const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
+    if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train${k + 2} needs start and goal sides`);
+    if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train${k + 2} load or deliver`);
+    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
+  });
   return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains };
 }
 
@@ -322,7 +328,7 @@ function solveMulti(L, inv, nodeLimit) {
   // only while bridges are left, land only while land pieces are left), fixed track, special
   // cells and placed pieces cost nothing, tunnel portals lead to their pair. It only cuts off
   // branches that cannot reach the goal, so the solutions found are the same.
-  const deep = !RNG && !!L.tunnels;
+  const deep = !RNG && (!!L.tunnels || !!L.train3);
   const nbrs = cells.map((_, i) => {
     const x = i % W, y = Math.floor(i / W), out = [];
     for (let d = 0; d < 4; d++) {
@@ -421,8 +427,8 @@ function solveMulti(L, inv, nodeLimit) {
       tr.x = save.x; tr.y = save.y; tr.dir = save.dir;
       pop(tr, segsIn.length, save.t);
     };
-    if (cell.ch === 'B' || cell.ch === 'b') {
-      if ((cell.ch === 'B' ? 0 : 1) !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
+    if (GOAL_OF[cell.ch] !== undefined) {
+      if (GOAL_OF[cell.ch] !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
       const t0 = tr.t;
       push(tr, { x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
       tr.done = true;
@@ -431,7 +437,7 @@ function solveMulti(L, inv, nodeLimit) {
       pop(tr, 1, t0);
       return;
     }
-    if (cell.ch === 'A' || cell.ch === 'a') return;
+    if (cell.ch === 'A' || cell.ch === 'a' || cell.ch === 'd') return;
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches) {
       for (const o of T) {

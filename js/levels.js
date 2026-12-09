@@ -4,6 +4,7 @@
 // Map legend:
 //   .  grass            #  rock          T  tree         ~  water (bridges only)
 //   c  coin on grass    A  start station B  goal station    a, b  start and goal of a second train
+//                                                          d, e  start and goal of a third train
 //   Fixed (locked) track:  -  straight E-W   |  straight N-S   +  crossing
 //                          1  curve N-E  2  curve E-S  3  curve S-W  4  curve W-N
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
@@ -34,6 +35,7 @@
 // train2:   { start, goal, wagons, load, deliver } a second (blue) train from its start station `a` to its goal
 //           station `b` (the first train is red). Both trains leave when Kör is pressed and share the track,
 //           switches and gates. They crash if any of their cars meet; coins count for either train.
+// train3:   the same for a third (green) train from `d` to `e` (needs train2).
 const LEVELS = [
   // ---------- Sommarängen: the basics ----------
   {
@@ -751,6 +753,32 @@ const LEVELS = [
     tunnels: [[[5, 2, 'W'], [7, 2, 'E']], [[2, 3, 'N'], [2, 5, 'S']]],
     cargo: [{ at: [1, 6], axis: 'NS', kind: 'load' }, { at: [3, 7], axis: 'EW', kind: 'load' }, { at: [9, 5], axis: 'NS', kind: 'unload' }],
     inv: { straight: 17, curve: 6, cross: 2, woodBridge: 1, steelBridge: 1 },
+  },
+  {
+    // Three trains share one track; the two switches at its end send them out by turn.
+    id: 'rusningstid',
+    name: 'Rusningstid',
+    tip: 'Tre tåg samtidigt! Det gröna tåget ska till den gröna stationen. Alla tre måste köra på spåret i mitten, och växlarna skickar dem åt olika håll i tur och ordning.',
+    map: [
+      'A....#2----e',
+      '....c#1Y-3T#',
+      '.....#T|#|##',
+      'd.Y-Y--Y#1-B',
+      '.....T#|#T##',
+      '..c..##|##T#',
+      'a....T#1---b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    train3: { start: 'E', goal: 'W', wagons: 1 },
+    switches: [
+      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [4, 3], stem: 'E', a: 'W', b: 'N', merge: true },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+      { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
+    ],
+    inv: { straight: 6, curve: 11, cross: 2 },
   },
   // ---------- Månen: every level harder than Långa vägen ----------
   {

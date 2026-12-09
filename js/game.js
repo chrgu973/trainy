@@ -325,12 +325,14 @@ const GATE_COLORS = ['#2980b9', '#d35400', '#16a085', '#8e44ad'];
 let train = { wagons: 2, load: 0 };
 let deliver = 0;           // crates the train must bring to the goal
 // All trains of the level: [{ start, dir, goal, side, wagons, load, deliver }]. Most levels
-// have one; a second (blue) train starts at 'a' and must reach 'b'. Both leave at once.
+// have one; a second (blue) train runs from 'a' to 'b' and a third (green) from 'd' to 'e'.
+// All of them leave at once.
 let trainDefs = [];
-const TRAIN_NAMES = ['röda', 'blå'];
+const TRAIN_NAMES = ['röda', 'blå', 'gröna'];
 const TRAIN_LOOKS = [
   { loco: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'], wagon: 'red', roof: ['#f08a7a', '#c0392b', '#8e2a1f'], arrow: '#e74c3c' },
   { loco: ['#9fd3ff', '#2e86de', '#123e6e', '#1b4f72'], wagon: 'blue', roof: ['#8cc7ee', '#2e86c1', '#1b4f72'], arrow: '#2e86de' },
+  { loco: ['#a9eea0', '#27ae60', '#0f4d2a', '#1d6b3c'], wagon: 'green', roof: ['#9fe0a8', '#27ae60', '#1d6b3c'], arrow: '#27ae60' },
 ];
 const multi = () => trainDefs.length > 1;
 let showWeight = false;    // weight, bridge signs and weight badge only where weight matters
@@ -388,6 +390,8 @@ function parseLevel(def, seedBase = 0) {
       else if (ch === 'B') { c.station = 'goal'; c.trainNo = 0; goalCell = c; }
       else if (ch === 'a') { c.station = 'start'; c.trainNo = 1; }
       else if (ch === 'b') { c.station = 'goal'; c.trainNo = 1; }
+      else if (ch === 'd') { c.station = 'start'; c.trainNo = 2; }
+      else if (ch === 'e') { c.station = 'goal'; c.trainNo = 2; }
       else if (ch === 'O') c.portal = true;
       else if (ch === 'Y') c.sw = true;
       else if (ch === 'L') c.cargo = true;
@@ -432,12 +436,13 @@ function parseLevel(def, seedBase = 0) {
   goalSide = DIR[L.goal];
   trainDefs = [];
   if (startCell) trainDefs.push({ start: startCell, dir: startDir, goal: goalCell, side: goalSide, ...train, deliver });
-  if (L.train2) {
-    const t2 = { wagons: 2, load: 0, deliver: 0, ...L.train2 };
-    trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === 1),
-      goal: cells.find((c) => c.station === 'goal' && c.trainNo === 1),
+  [L.train2, L.train3].forEach((def, k) => {
+    if (!def) return;
+    const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
+    trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === k + 1),
+      goal: cells.find((c) => c.station === 'goal' && c.trainNo === k + 1),
       dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
-  }
+  });
   // Weight matters when there are bridges or ramps and either the load can change or a
   // train is too heavy for one of them.
   const limits = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0).map((t) => BRIDGE_MAX[t]);

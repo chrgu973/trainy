@@ -54,13 +54,19 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   more than a minute). `tools/difficulty.js` counts unused special cells as decoys for
   two-train levels; `tools/human-tester.js` skips them (it drives one train). The editor does
   not support two trains yet.
+- **Three trains** (2026-12-09): `train3` (needs `train2`) adds a green train from `d` to `e`,
+  in the same way. `simulate()` and `solveMulti` already handled any number of trains; the
+  game got a third colour and name ('gröna'), the verifier the third station pair. On
+  three-train levels the exhaustive search also uses the goal-distance bound (see above):
+  with three free trains the joint search grows fast, so keep the free area small (walls,
+  fixed track).
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **49 levels in six worlds**, ordered by difficulty within each world:
+- **50 levels in six worlds**, ordered by difficulty within each world:
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
-  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–41 (two trains),
-  Månen 42–49 (hardest).
+  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–42 (two and three
+  trains), Månen 43–50 (hardest).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -74,6 +80,10 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   solution; the verifier finds the tunnels, the crossings and the load stations all needed.
   To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see
   below).
+  42 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, not rated yet): the first
+  three-train level, built on Vem först? (rated 4): all three trains share one track, and
+  the switches at its end send them out in turn. One solution; the switches and the
+  crossings are needed, and without crashes there would be hundreds of solutions.
   Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
   34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
@@ -139,9 +149,9 @@ Tunnelmästaren (4). Attempts designed with the calibrated measure
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 47 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 48 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 49 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
+| 48 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 49 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 50 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
