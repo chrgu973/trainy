@@ -198,6 +198,7 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
 | 41 Ökenfrakt | 10.49 | **2.5** | 12×9, tunnels, crossings, both bridges, cargo for both trains. "Looked hard at a glance", but the red train obviously needs both load stations, and after that there was only one way |
+| 42 Rusningstid | 7.30 | **5** | 2026-12-09, three trains on one shared track; the first 5: "the longest I have tried to figure one out" |
 | 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning

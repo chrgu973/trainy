@@ -80,7 +80,8 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   solution; the verifier finds the tunnels, the crossings and the load stations all needed.
   To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see
   below).
-  42 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, not rated yet): the first
+  42 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, **rated 5**, the first 5:
+  "the longest I have tried to figure one out"): the first
   three-train level, built on Vem först? (rated 4): all three trains share one track, and
   the switches at its end send them out in turn. One solution; the switches and the
   crossings are needed, and without crashes there would be hundreds of solutions.
@@ -142,9 +143,9 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   are a CSS coin (`COIN` in `js/game.js`, class `coin-icon`), and the editor draws its tool
   icons on canvas.
 
-## In progress: a level that is really difficulty 5
-No level has been rated 5 yet. The player's hardest so far: Superexpressen and
-Tunnelmästaren (4). Attempts designed with the calibrated measure
+## A level that is really difficulty 5
+The first 5 (2026-12-09): 42 Rusningstid, three trains on one shared track (score 7.30).
+Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Attempts designed with the calibrated measure
 (`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
 
 | Level | Score | Player | Notes |
@@ -157,11 +158,21 @@ Three optimiser rounds all stopped at a score of about 11.5, which the player ra
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.
 The two-train levels may be that: Vem först? (6.15) got 4 and Turordning (8.68) 3.5, both
 above what the measure predicts, because they ask for reasoning about order and timing.
+Rusningstid confirmed it: a 5 at a score of 7.30. The player first worked out the order
+(which train must reach the shared track first, second and third, read from the switches)
+and which entrance each train must use, and then had to make the routes take the right
+times with the exact pieces (a curve takes about 0.79 of a straight's time, which the game
+does not show).
+The player on what was hard (2026-12-09): the timing, not the order. Two trains had to be
+delayed by exactly the right amount, to arrive in the right order and still not crash.
+Next hard levels: make the delays the puzzle (exact pieces, little room for detours), and
+keep the order deduction as the entry step.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)
-   before it is played. Most promising way to a 5: two-train levels with order and timing.
+   before it is played. The way to a 5 that worked: several trains, order and timing on
+   shared track (Rusningstid).
 2. **Mistake-cost measure**: how many pieces must change to turn a typical wrong attempt
    into the solution. The player's own description of what is hard: a wrong choice that is
    only discovered far along (Långa vägen) versus one fixed on the spot (Slalom).
