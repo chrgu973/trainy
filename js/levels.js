@@ -780,6 +780,32 @@ const LEVELS = [
     ],
     inv: { straight: 6, curve: 11, cross: 2 },
   },
+  {
+    // The green train drives the shared track the other way: who uses it when?
+    id: 'tidtabellen',
+    name: 'Tidtabellen',
+    tip: 'Det gröna tåget kör åt andra hållet genom spåret i mitten. Tänk ut vem som ska köra där, och när!',
+    map: [
+      '.T...eB.#T##',
+      'Ac...|1Yc..#',
+      '.....|T|.T.d',
+      '..Y--Y-Y#T##',
+      '.....T#|#T##',
+      '...T..#|##T#',
+      'a.c...T1---b',
+    ],
+    start: 'E', goal: 'S',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    train3: { start: 'W', goal: 'S', wagons: 1 },
+    switches: [
+      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [5, 3], stem: 'E', a: 'N', b: 'W' },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+      { at: [7, 1], stem: 'S', a: 'W', b: 'E' },
+    ],
+    inv: { straight: 9, curve: 10 },
+  },
   // ---------- Månen: every level harder than Långa vägen ----------
   {
     id: 'klippvagen',
