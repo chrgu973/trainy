@@ -755,36 +755,10 @@ const LEVELS = [
     inv: { straight: 17, curve: 6, cross: 2, woodBridge: 1, steelBridge: 1 },
   },
   {
-    // Three trains share one track; the two switches at its end send them out by turn.
-    id: 'rusningstid',
-    name: 'Rusningstid',
-    tip: 'Tre tåg samtidigt! Det gröna tåget ska till den gröna stationen. Alla tre måste köra på spåret i mitten, och växlarna skickar dem åt olika håll i tur och ordning.',
-    map: [
-      'A....#2----e',
-      '....c#1Y-3T#',
-      '.....#T|#|##',
-      'd.Y-Y--Y#1-B',
-      '.....T#|#T##',
-      '..c..##|##T#',
-      'a....T#1---b',
-    ],
-    start: 'E', goal: 'W',
-    train: { wagons: 1 },
-    train2: { start: 'E', goal: 'W', wagons: 1 },
-    train3: { start: 'E', goal: 'W', wagons: 1 },
-    switches: [
-      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
-      { at: [4, 3], stem: 'E', a: 'W', b: 'N', merge: true },
-      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
-      { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
-    ],
-    inv: { straight: 6, curve: 11, cross: 2 },
-  },
-  {
     // The green train drives the shared track the other way: who uses it when?
     id: 'tidtabellen',
     name: 'Tidtabellen',
-    tip: 'Det gröna tåget kör åt andra hållet genom spåret i mitten. Tänk ut vem som ska köra där, och när!',
+    tip: 'Tre tåg samtidigt! Det gröna tåget ska till den gröna stationen, och det kör åt andra hållet genom spåret i mitten. Tänk ut vem som ska köra där, och när!',
     map: [
       '.T...eB.#T##',
       'Ac...|1Yc..#',
@@ -805,6 +779,32 @@ const LEVELS = [
       { at: [7, 1], stem: 'S', a: 'W', b: 'E' },
     ],
     inv: { straight: 9, curve: 10 },
+  },
+  {
+    // Three trains share one track; the two switches at its end send them out by turn.
+    id: 'rusningstid',
+    name: 'Rusningstid',
+    tip: 'Nu måste alla tre tågen köra på spåret i mitten, åt samma håll. Växlarna skickar dem åt olika håll i tur och ordning.',
+    map: [
+      'A....#2----e',
+      '....c#1Y-3T#',
+      '.....#T|#|##',
+      'd.Y-Y--Y#1-B',
+      '.....T#|#T##',
+      '..c..##|##T#',
+      'a....T#1---b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    train3: { start: 'E', goal: 'W', wagons: 1 },
+    switches: [
+      { at: [2, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [4, 3], stem: 'E', a: 'W', b: 'N', merge: true },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+      { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
+    ],
+    inv: { straight: 6, curve: 11, cross: 2 },
   },
   // ---------- Månen: every level harder than Långa vägen ----------
   {

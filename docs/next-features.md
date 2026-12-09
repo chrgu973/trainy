@@ -80,14 +80,16 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   solution; the verifier finds the tunnels, the crossings and the load stations all needed.
   To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see
   below).
-  42 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, **rated 5**, the first 5:
+  43 Rusningstid (2026-12-09, 7.30, 19 pieces, blind 4.6 million, **rated 5**, the first 5:
   "the longest I have tried to figure one out"): the first
   three-train level, built on Vem först? (rated 4): all three trains share one track, and
   the switches at its end send them out in turn. One solution; the switches and the
   crossings are needed, and without crashes there would be hundreds of solutions.
-  43 Tidtabellen (2026-12-09, 5.79, 19 pieces, not rated yet): three trains, the green one
-  drives the shared track the other way, so the order on it cannot be read from the switches
-  but must be worked out from the timing. One solution; without crashes 19.
+  42 Tidtabellen (2026-12-09, 5.79, 19 pieces, **rated 2.5**, moved before Rusningstid and now
+  introduces the green train): three trains, the green one drives the shared track the other
+  way. "Much easier": green's corner left it only one route, so green set the order, and red
+  had to come before blue; after that it was straightforward. Lesson (as with Ökenfrakt): a
+  train with only one possible route gives the plan away; every train needs real choices.
   Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
   34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
@@ -147,7 +149,7 @@ drawing and simulation (`parseLevel` / `openLevel` in `js/game.js`, `mode = 'edi
   icons on canvas.
 
 ## A level that is really difficulty 5
-The first 5 (2026-12-09): 42 Rusningstid, three trains on one shared track (score 7.30).
+The first 5 (2026-12-09): 43 Rusningstid, three trains on one shared track (score 7.30).
 Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Attempts designed with the calibrated measure
 (`node tools/difficulty.js`, score = log10(blind)/1.44 + pieces/7.1 + 1.5·decoys):
 
