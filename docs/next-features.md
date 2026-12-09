@@ -60,13 +60,25 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   three-train levels the exhaustive search also uses the goal-distance bound (see above):
   with three free trains the joint search grows fast, so keep the free area small (walls,
   fixed track).
+- **Express** (2026-12-09): `fast: true` in `train`, `train2` or `train3` makes that train
+  drive twice as fast (`FAST = 2`; every segment of its schedule carries `v`, which divides
+  the segment time, also uphill/downhill and the half start segment). Drawn as a streamlined
+  locomotive (white stripe, windscreen, pantograph, no smoke); texts say "snabbtåget". The
+  verifier reports "no express" (the level with every train at normal speed).
+- **Signal** (2026-12-09): a new piece `signal` (2 orientations, a straight with a signal
+  beside it). A train that drives over it stops in the middle for `WAIT_T = 2` (two
+  straights' time) and then drives on: segments `sigIn` (edge to centre), `wait` (length 0)
+  and `sigOut` (centre to edge). The lamp shows red while a train waits there, otherwise
+  green. The verifier reports "signals as straights" (the level with every signal replaced by
+  a straight). The editor does not offer signals yet. The free-cell option for signals is only
+  tried when signals are left, so the random blind runs of older levels are unchanged.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
-- **51 levels in six worlds**, ordered by difficulty within each world:
+- **53 levels in six worlds**, ordered by difficulty within each world:
   Sommarängen 1–12 (basics), Höstskogen 13–20 (tunnels, switches, gates), Savannen 21–33
-  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–43 (two and three
-  trains), Månen 44–51 (hardest).
+  (bridges, weight, freight), Vinterfjället 34–36 (hills), Öknen 37–45 (two and three
+  trains, express, signal), Månen 46–53 (hardest).
   Two-train levels (2026-12-07): 37 Mötet (5.47, second coin added 2026-12-08, rated 2),
   38 Enkelspåret (6.08, rated 3), 39 Vem först? (6.15, rated 4). Each has one solution with a
   clearance of at least 1.6 cells between the trains; the crash rule removes 5 other
@@ -90,6 +102,11 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   way. "Much easier": green's corner left it only one route, so green set the order, and red
   had to come before blue; after that it was straightforward. Lesson (as with Ökenfrakt): a
   train with only one possible route gives the plan away; every train needs real choices.
+  44 Snabbtåget (2026-12-09, 6.27, 16 pieces, not rated yet): two trains, the blue one is an
+  express. One solution (4 coins); the express is needed (without it 27 solutions), and so is
+  the crash rule.
+  45 Rött ljus (2026-12-09, 6.15, 14 pieces, not rated yet): three trains, introduces the
+  signal. One solution (2 coins); unsolvable with the signals as straights.
   Hill levels (2026-12-03, scores from `tools/difficulty.js`, ratings 2026-12-08):
   34 Uppför backen (3.95, rated 1), 35 Över höglandet (5.94, 1.5), 36 Bergsfrakt (7.43, 3) (numbered 27, 32
   and 35 before they moved to Vinterfjället). Each has one solution, and the climb limit is
@@ -155,9 +172,9 @@ Before it the player's hardest were Superexpressen and Tunnelmästaren (4). Atte
 
 | Level | Score | Player | Notes |
 |---|---|---|---|
-| 49 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
-| 50 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
-| 51 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
+| 51 Labyrinten | 11.5 | 3–4 | spoiled: the player was told the tunnels were decoys |
+| 52 Nystanet | 9.5 | 3–3.5 | one tunnel was obviously the only way to the goal |
+| 53 Ödemarken | 11.2 | 3.5 | designed to keep its difficulty after obvious deductions; "quite tricky" |
 
 Three optimiser rounds all stopped at a score of about 11.5, which the player rates 3–4.
 The measure has never seen a 5, so a real 5 probably needs something it does not capture.

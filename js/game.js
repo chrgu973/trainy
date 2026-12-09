@@ -12,9 +12,10 @@ const FIXED = {
   '-': { type: 'straight', o: 1 }, '|': { type: 'straight', o: 0 }, '+': { type: 'cross', o: 0 },
   '1': { type: 'curve', o: 0 }, '2': { type: 'curve', o: 1 }, '3': { type: 'curve', o: 2 }, '4': { type: 'curve', o: 3 },
 };
-const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge'];
-const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro' };
-const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2 };
+// A signal is a straight piece where the train stops in the middle and waits WAIT_T.
+const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal'];
+const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro', signal: 'Signal' };
+const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2, signal: 2 };
 // Bridges are straight pieces that go only on water (and water takes only bridges).
 // The value is the heaviest train the bridge carries. Train weight = 1 (loco) + wagons + load.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
@@ -30,7 +31,7 @@ const SAVE_KEY = 'tagbanan-save-v1';
 // ---------- Track geometry ----------
 // straight o: 0 = N-S, 1 = E-W. curve o: connects side o and side o+1. cross: both straights.
 function connections(p) {
-  if (p.type === 'straight' || isBridge(p.type)) return [[p.o, p.o + 2]];
+  if (p.type === 'straight' || p.type === 'signal' || isBridge(p.type)) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[N, S], [E, W]];
 }
@@ -308,7 +309,7 @@ let cells = [];            // parsed cells
 let startCell = null, goalCell = null, startDir = E, goalSide = W;
 let placed = new Map();    // cell index -> { type, o }
 let selected = 'straight';
-const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1 };
+const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1, signal: 1 };
 let hover = null;          // { x, y }
 let mode = 'build';        // 'build' | 'run' | 'result'
 let run = null;            // active run data
@@ -335,6 +336,8 @@ const TRAIN_LOOKS = [
   { loco: ['#a9eea0', '#27ae60', '#0f4d2a', '#1d6b3c'], wagon: 'green', roof: ['#9fe0a8', '#27ae60', '#1d6b3c'], arrow: '#27ae60' },
 ];
 const multi = () => trainDefs.length > 1;
+// "röda tåget", "blå snabbtåget", ...
+const trainName = (i) => `${TRAIN_NAMES[i]} ${trainDefs[i] && trainDefs[i].speed > 1 ? 'snabbtåget' : 'tåget'}`;
 let showWeight = false;    // weight, bridge signs and weight badge only where weight matters
 let badgePulse = -10;      // time the weight badge last changed (for a little pop)
 let badgePoses = [];       // where to draw each train's weight badge this frame
@@ -435,13 +438,13 @@ function parseLevel(def, seedBase = 0) {
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   trainDefs = [];
-  if (startCell) trainDefs.push({ start: startCell, dir: startDir, goal: goalCell, side: goalSide, ...train, deliver });
+  if (startCell) trainDefs.push({ start: startCell, dir: startDir, goal: goalCell, side: goalSide, ...train, deliver, speed: train.fast ? FAST : 1 });
   [L.train2, L.train3].forEach((def, k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === k + 1),
       goal: cells.find((c) => c.station === 'goal' && c.trainNo === k + 1),
-      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
+      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
   });
   // Weight matters when there are bridges or ramps and either the load can change or a
   // train is too heavy for one of them.
@@ -578,7 +581,7 @@ function updateUI() {
   const anyDeliver = trainDefs.some((td) => td.deliver);
   ti.classList.toggle('hidden', !showWeight && !anyDeliver);
   ti.innerHTML = trainDefs.map((td, i) => {
-    const name = multi() ? `${TRAIN_NAMES[i][0].toUpperCase() + TRAIN_NAMES[i].slice(1)} tågets` : 'Tågets';
+    const name = multi() ? `${trainName(i)[0].toUpperCase() + trainName(i).slice(1)}s` : 'Tågets';
     const goal = multi() ? 'sitt mål' : 'målet';
     return (showWeight ? `⚖️ ${name} vikt: <b>${trainWeight(i)}</b><small>lok 1 + ${td.wagons} vagnar + ${currentLoad(i)} last</small>` : '') +
       (td.deliver ? `<small class="deliver">📦 Leverera ${td.deliver} ${td.deliver === 1 ? 'låda' : 'lådor'} till ${goal} (${currentLoad(i)} på tåget)</small>` : '');
@@ -809,16 +812,19 @@ $('btnReset').addEventListener('click', () => {
 // needs for one cell at normal speed. At the end the trains are checked for collisions.
 const PACE_UP = 0.6, PACE_DOWN = 1.5;
 const STALL_T = 2 * 0.4 / PACE_UP;   // a train too heavy for a ramp slows to a stop in this time
+const FAST = 2;                      // an express (`fast: true`) drives twice as fast
+const WAIT_T = 2;                    // how long a train waits at a signal (any train)
 const COLLIDE_DIST = 0.55;           // cars of two trains closer than this (centre to centre) crash
 const COLLIDE_STEP = 0.04;           // the collision check looks at the trains this often
-const segPace = (s) => (s.slope > 0 ? PACE_UP : s.slope < 0 ? PACE_DOWN : 1);
-const segTime = (s) => (s.kind === 'stall' ? STALL_T : segLength(s) / segPace(s));
+// s.v = the train's own speed (set on every segment of an express)
+const segPace = (s) => (s.slope > 0 ? PACE_UP : s.slope < 0 ? PACE_DOWN : 1) * (s.v || 1);
+const segTime = (s) => (s.kind === 'stall' ? STALL_T : s.kind === 'wait' ? WAIT_T : segLength(s) / segPace(s));
 
 // Train tr moves on into the next cell. Adds the segments it drives and returns null (moving
 // on), 'arrived' (at its goal) or how the run failed.
 function stepTrain(tr, sh) {
   const { x, y, dir, td } = tr;
-  const push = (s) => { tr.times.push(tr.t); tr.segs.push(s); tr.t += segTime(s); };
+  const push = (s) => { if (td.speed !== 1) s.v = td.speed; tr.times.push(tr.t); tr.segs.push(s); tr.t += segTime(s); };
   const weight = () => 1 + td.wagons + tr.load;
   const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
   const c = cellAt(nx, ny);
@@ -893,13 +899,19 @@ function stepTrain(tr, sh) {
     push({ x: nx, y: ny, from: entry, kind: 'collapse' });
     return { result: 'crash', reason: 'bridge', at: { x: nx + 0.5, y: ny + 0.5 }, bridge: { idx, weight: weight(), max: BRIDGE_MAX[p.type] } };
   }
+  if (p.type === 'signal') {
+    // In to the middle, wait there, then on out
+    push({ x: nx, y: ny, from: entry, kind: 'sigIn' });
+    push({ x: nx, y: ny, from: entry, to: ex, kind: 'wait' });
+    return move({ x: nx, y: ny, to: ex, kind: 'sigOut' }, ex);
+  }
   return move({ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }, ex);
 }
 
 function simulate() {
   const sh = { sw: (L.switches || []).map(() => 0), open: 0 };
   const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load,
-    t: 0.5, times: [0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start' }], own: new Map() }));
+    t: 0.5 / td.speed, times: [0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
   // Endless loop: the whole state comes back (where every train is, how far apart in time, the
   // switches, the gates). Then the trains go round once more so the child sees it, and stop.
   const seen = new Map();
@@ -992,6 +1004,7 @@ function edgePoint(x, y, s) { return { x: x + 0.5 + DX[s] * 0.5, y: y + 0.5 + DY
 function segLength(s) {
   if (s.kind === 'tunnel') return 0.8;
   if (s.kind === 'stall') return 0.4;
+  if (s.kind === 'wait') return 0;
   if (s.kind !== 'normal') return 0.5;
   return s.to === opp(s.from) ? 1 : Math.PI / 4;
 }
@@ -1001,9 +1014,10 @@ function segPoint(s, t) {
   if (s.kind === 'tunnel') return { x: s.x + 0.5, y: s.y + 0.5, hidden: true };
   if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
   if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
-  if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
+  if (s.kind === 'start' || s.kind === 'sigOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
+  if (s.kind === 'wait') return { x: cx, y: cy };
   if (s.kind === 'stall') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t * 0.8, y: e.y + (cy - e.y) * t * 0.8 }; }
-  if (s.kind === 'goal' || s.kind === 'collapse') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
+  if (s.kind === 'goal' || s.kind === 'collapse' || s.kind === 'sigIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
   const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
   if (s.to === opp(s.from)) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   const kx = cx + 0.5 * (DX[s.from] + DX[s.to]), ky = cy + 0.5 * (DY[s.from] + DY[s.to]);
@@ -1020,7 +1034,8 @@ function posAt(p, d) {
   if (d <= 0) return { x: p.sx + 0.5 + DX[p.sdir] * d, y: p.sy + 0.5 + DY[p.sdir] * d };
   if (d >= p.total) return segPoint(p.segs[p.segs.length - 1], 1);
   const i = Math.min(p.segs.length - 1, lastAtOrBelow(p.cum, d));
-  return segPoint(p.segs[i], (d - p.cum[i]) / segLength(p.segs[i]));
+  const len = segLength(p.segs[i]);
+  return segPoint(p.segs[i], len ? (d - p.cum[i]) / len : 0);
 }
 
 function poseAt(p, d) {
@@ -1125,7 +1140,7 @@ function finishRun() {
     let text = r.result === 'loop' ? 'Tåget åker i cirkel och kommer aldrig fram.' : msgs[r.reason];
     if (multi() && r.who >= 0 && text) {
       // Say which train it was
-      const who = `Det ${TRAIN_NAMES[r.who]} tåget`;
+      const who = `Det ${trainName(r.who)}`;
       text = /^Tåget /.test(text) ? who + text.slice(5) : `${who}: ${text[0].toLowerCase()}${text.slice(1)}`;
     } else if (multi() && r.result === 'loop') text = 'Ett tåg åker i cirkel och kommer aldrig fram.';
     const isLoop = r.result === 'loop';
@@ -1170,9 +1185,9 @@ function updateRun(dt) {
       const moving = tr.dist < tr.total;
       // Smoke from the chimney: slower puffs uphill
       const seg = tr.segs[tr.joint];
-      const pace = !seg ? 1 : seg.kind === 'stall' ? 0.3 : segPace(seg);
+      const pace = !seg ? 1 : seg.kind === 'stall' || waitingAt(tr, run.t) ? 0.3 : segPace(seg);
       tr.chugT -= dt;
-      if (moving && tr.chugT <= 0) {
+      if (moving && tr.chugT <= 0 && trainDefs[ti].speed === 1) {   // an express has no chimney
         tr.chugT = pace < 1 ? 0.42 : 0.28;
         const p = poseAt(tr, tr.dist);
         if (!p.hidden) particles.push({ kind: 'smoke', x: p.x + Math.cos(p.ang) * 0.21, y: p.y + Math.sin(p.ang) * 0.21, vx: (Math.random() - 0.5) * 0.2, vy: -0.4, life: 1.2, max: 1.2, r: 0.08, rgb: smokeColor() });
@@ -1181,7 +1196,8 @@ function updateRun(dt) {
       // Clickety-clack where the locomotive rolls onto the next piece of track
       while (tr.joint < tr.segs.length - 1 && tr.dist >= tr.cum[tr.joint + 1]) {
         tr.joint++;
-        if (tr.segs[tr.joint].kind !== 'tunnel' && !posAt(tr, tr.dist).hidden) Sound.clack();
+        const k = tr.segs[tr.joint].kind;
+        if (k !== 'tunnel' && k !== 'wait' && k !== 'sigOut' && !posAt(tr, tr.dist).hidden) Sound.clack();
       }
       // A train that reaches its goal before the other one stops there and waits
       if (tr.arrived && !moving && !tr.puffed && run.t < run.tEnd) {
@@ -1516,6 +1532,42 @@ function drawTrack(g, conns, px, py, s, st, bridge = null) {
 
 function drawPiece(g, p, px, py, s, st) {
   drawTrack(g, connections(p), px, py, s, st, isBridge(p.type) ? p.type : null);
+  if (p.type === 'signal') drawSignalPost(g, px, py, s, p.o, false);
+}
+
+// The segment a train is waiting in at time t (at a signal), or null
+function waitingAt(tr, t) {
+  const i = lastAtOrBelow(tr.times, t), s = tr.segs[i];
+  return s && s.kind === 'wait' && t < tr.times[i] + WAIT_T ? s : null;
+}
+
+// Signal beside the track (o = 0: track N-S, 1: track E-W), seen from above: a dark head with
+// a red and a green lamp along the track. Red is lit while a train waits at it, otherwise green.
+function drawSignalPost(g, px, py, s, o, red) {
+  const cx = px + s * (o ? 0.5 : 0.85), cy = py + s * (o ? 0.15 : 0.5);
+  const along = o ? [1, 0] : [0, 1];               // the two lamps sit along the track
+  const hw = s * 0.17, hh = s * 0.1;               // half length and half width of the head
+  const w = o ? hw : hh, h = o ? hh : hw;
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  roundRectPath(g, cx - w + s * 0.04, cy - h + s * 0.05, w * 2, h * 2, s * 0.05); g.fill();
+  g.fillStyle = '#2f3539';
+  roundRectPath(g, cx - w, cy - h, w * 2, h * 2, s * 0.05); g.fill();
+  g.strokeStyle = '#f4f6f7'; g.lineWidth = s * 0.02;
+  roundRectPath(g, cx - w, cy - h, w * 2, h * 2, s * 0.05); g.stroke();
+  const lamps = [[-1, [255, 70, 50], red], [1, [60, 220, 90], !red]];
+  for (const [side, col, lit] of lamps) {
+    const lx = cx + along[0] * side * s * 0.08, ly = cy + along[1] * side * s * 0.08;
+    if (lit) {
+      const glow = g.createRadialGradient(lx, ly, 0, lx, ly, s * 0.2);
+      glow.addColorStop(0, `rgba(${col},.8)`); glow.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = glow; g.beginPath(); g.arc(lx, ly, s * 0.2, 0, 7); g.fill();
+    }
+    g.fillStyle = lit ? `rgb(${col})` : `rgba(${col.map((v) => Math.round(v * 0.35))},1)`;
+    g.beginPath(); g.arc(lx, ly, s * 0.055, 0, 7); g.fill();
+    if (lit) { g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(lx - s * 0.016, ly - s * 0.016, s * 0.017, 0, 7); g.fill(); }
+  }
+  g.restore();
 }
 
 // Icon on the piece buttons (bridges are shown over water)
@@ -2654,7 +2706,7 @@ function drawWheels(g, L, Wd, kind, roll) {
 // The car seen from above (chassis and body), centred at the origin, heading along +x
 function drawCarTop(g, L, Wd, s, ang, kind, pal, loaded) {
   g.fillStyle = '#2b2b2b';
-  roundRectPath(g, -L / 2, -Wd * 0.44, L, Wd * 0.88, s * 0.04); g.fill();
+  roundRectPath(g, -L / 2, -Wd * 0.44, kind === 'express' ? L * 0.8 : L, Wd * 0.88, s * 0.04); g.fill();
   // light direction across the car (top-left in world -> depends on heading)
   const lightSide = Math.sin(ang + Math.PI / 4) > 0 ? -1 : 1; // which long side faces the light
   const across = (c0, c1, c2, y0, y1) => {
@@ -2663,7 +2715,38 @@ function drawCarTop(g, L, Wd, s, ang, kind, pal, loaded) {
     else { gr.addColorStop(0, c2); gr.addColorStop(0.65, c1); gr.addColorStop(1, c0); }
     return gr;
   };
-  if (kind === 'loco') {
+  if (kind === 'express') {
+    // Express (electric): a long smooth body with a rounded nose, a white stripe along the
+    // roof, a dark windscreen at the front and a pantograph on top.
+    const body = () => {
+      g.beginPath();
+      g.moveTo(-L * 0.48, -Wd * 0.44);
+      g.lineTo(L * 0.14, -Wd * 0.44);
+      g.quadraticCurveTo(L * 0.5, -Wd * 0.42, L * 0.53, 0);
+      g.quadraticCurveTo(L * 0.5, Wd * 0.42, L * 0.14, Wd * 0.44);
+      g.lineTo(-L * 0.48, Wd * 0.44);
+      g.closePath();
+    };
+    g.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.44, Wd * 0.44);
+    body(); g.fill();
+    g.strokeStyle = pal[3]; g.lineWidth = Wd * 0.05; body(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.8)';
+    g.fillRect(-L * 0.46, -Wd * 0.07, L * 0.62, Wd * 0.14);
+    const glass = g.createLinearGradient(L * 0.2, 0, L * 0.48, 0);
+    glass.addColorStop(0, '#1b2631'); glass.addColorStop(1, '#5d6d7e');
+    g.fillStyle = glass;
+    g.beginPath();
+    g.moveTo(L * 0.22, -Wd * 0.3);
+    g.quadraticCurveTo(L * 0.44, -Wd * 0.26, L * 0.46, 0);
+    g.quadraticCurveTo(L * 0.44, Wd * 0.26, L * 0.22, Wd * 0.3);
+    g.closePath(); g.fill();
+    g.strokeStyle = '#4d5656'; g.lineWidth = Wd * 0.05; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(-L * 0.3, -Wd * 0.2); g.lineTo(-L * 0.18, 0); g.lineTo(-L * 0.3, Wd * 0.2); g.lineTo(-L * 0.42, 0); g.closePath(); g.stroke();
+    const glow = g.createRadialGradient(L * 0.53, 0, 0, L * 0.53, 0, Wd * 0.5);
+    glow.addColorStop(0, 'rgba(255,245,170,.9)'); glow.addColorStop(1, 'rgba(255,245,170,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(L * 0.53, 0, Wd * 0.5, 0, 7); g.fill();
+    g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(L * 0.52, 0, Wd * 0.08, 0, 7); g.fill();
+  } else if (kind === 'loco') {
     // boiler (a cylinder seen from above)
     g.fillStyle = across(pal[0], pal[1], pal[2], -Wd * 0.36, Wd * 0.36);
     roundRectPath(g, -L * 0.08, -Wd * 0.36, L * 0.56, Wd * 0.72, Wd * 0.2); g.fill();
@@ -2827,7 +2910,7 @@ function drawTrain(i) {
   // After a bridge collapse the locomotive sinks
   const sinking = run && run.ended && tr.sink;
   if (sinking) ctx.globalAlpha = Math.max(0, 1 - run.endT / 0.7);
-  drawCar(tr, d, 'loco', look ? look.loco : LOOK.loco, false, 0, rb.spin);
+  drawCar(tr, d, td.speed > 1 ? 'express' : 'loco', look ? look.loco : LOOK.loco, false, 0, rb.spin);
   ctx.restore();
   const pose = poseAt(tr, d);
   badgePoses.push({ i, x: pose.x, y: pose.y, hidden: pose.hidden || sinking });
@@ -3064,6 +3147,7 @@ function draw() {
     const collapsed = run && run.ended && run.bridge && run.bridge.idx === idx;
     if (p && collapsed) drawDebris(px, py, p.type);
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
+    if (p && p.type === 'signal') drawSignalPost(ctx, px, py, s, p.o, !!run && run.trains.some((tr) => { const w = waitingAt(tr, run.t); return w && w.x === c.x && w.y === c.y; }));
     if (c.cargo) drawCargo(c, px, py);
     if (c.ramp) drawRampAt(ctx, px, py, s, c.rampUp ?? N, showWeight, (side) => lowBeside(c, side));
     if (c.gate) drawGate(c, px, py);
@@ -3088,6 +3172,7 @@ function draw() {
       const ok = leftCount(selected) > 0 && fitsTerrain(selected, c);
       ctx.globalAlpha = 0.55;
       blitTrack(connections({ type: selected, o: ghostO[selected] }), ok ? 'player' : 'bad', px, py, ok && isBridge(selected) ? selected : null);
+      if (selected === 'signal') drawSignalPost(ctx, px, py, s, ghostO[selected], false);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = ok ? 'rgba(255,255,255,.85)' : 'rgba(231,76,60,.9)'; ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py + 2, s - 4, s - 4);

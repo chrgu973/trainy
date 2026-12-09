@@ -637,7 +637,7 @@ function piecesOnRoute(r) {
 
 function piecesText(inv) {
   const names = { straight: ['rak', 'raka'], curve: ['kurva', 'kurvor'], cross: ['korsning', 'korsningar'],
-    woodBridge: ['träbro', 'träbroar'], steelBridge: ['stålbro', 'stålbroar'] };
+    woodBridge: ['träbro', 'träbroar'], steelBridge: ['stålbro', 'stålbroar'], signal: ['signal', 'signaler'] };
   return PIECE_TYPES.filter((t) => inv[t]).map((t) => `${inv[t]} ${names[t][inv[t] === 1 ? 0 : 1]}`).join(', ');
 }
 

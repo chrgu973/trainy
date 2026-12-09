@@ -24,10 +24,11 @@ const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
 // Bridges are straight pieces; the value is the heaviest train they carry.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
 const CLIMB_MAX = 4;
-const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge'];
+// A signal is a straight piece where the train stops in the middle and waits (WAIT_T)
+const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal'];
 
 function conns(p) {
-  if (p.type === 'straight' || BRIDGE_MAX[p.type]) return [[p.o, p.o + 2]];
+  if (p.type === 'straight' || p.type === 'signal' || BRIDGE_MAX[p.type]) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[0, 2], [1, 3]];
 }
@@ -122,13 +123,13 @@ function setup(L, inv) {
   if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
   const sd = DIRS[L.start], gs = DIRS[L.goal];
   // All trains: the red one (A to B), with train2 the blue one (a to b), with train3 the green one (d to e)
-  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver }];
+  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver, speed: train.fast ? FAST : 1 }];
   [[L.train2, 'a', 'b'], [L.train3, 'd', 'e']].forEach(([def, sc, gc], k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train${k + 2} needs start and goal sides`);
     if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train${k + 2} load or deliver`);
-    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver });
+    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
   });
   return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains };
 }
@@ -236,6 +237,7 @@ function solve(L, inv, nodeLimit = 3e7) {
         for (const b of ['woodBridge', 'steelBridge']) if (weight() <= BRIDGE_MAX[b]) opts.push([b, so, (entry + 2) % 4]);
       } else {
         opts.push(['straight', so, (entry + 2) % 4]);
+        if (left.signal) opts.push(['signal', so, (entry + 2) % 4]);
         for (const ex of [(entry + 1) % 4, (entry + 3) % 4]) {
           opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
         }
@@ -263,19 +265,22 @@ function solve(L, inv, nodeLimit = 3e7) {
 // Time is in cells (1 = one cell at normal speed); slower uphill, faster downhill.
 // The geometry and timing below must stay identical to js/game.js.
 const CAR_GAP = 0.72, PACE_UP = 0.6, PACE_DOWN = 1.5, STALL_T = 2 * 0.4 / PACE_UP;
+const FAST = 2, WAIT_T = 2;   // an express (`fast: true`) drives twice as fast; the wait at a signal
 const COLLIDE_DIST = 0.55, COLLIDE_STEP = 0.04;
 const opp = (d) => (d + 2) % 4;
-const segLength = (s) => (s.kind === 'tunnel' ? 0.8 : s.kind !== 'normal' ? 0.5 : s.to === opp(s.from) ? 1 : Math.PI / 4);
-const segPace = (s) => (s.slope > 0 ? PACE_UP : s.slope < 0 ? PACE_DOWN : 1);
-const segTime = (s) => segLength(s) / segPace(s);
+const segLength = (s) => (s.kind === 'tunnel' ? 0.8 : s.kind === 'wait' ? 0 : s.kind !== 'normal' ? 0.5 : s.to === opp(s.from) ? 1 : Math.PI / 4);
+const segPace = (s) => (s.slope > 0 ? PACE_UP : s.slope < 0 ? PACE_DOWN : 1) * (s.v || 1);
+const segTime = (s) => (s.kind === 'wait' ? WAIT_T : segLength(s) / segPace(s));
+const signalSegs = (x, y, from, to) => [{ x, y, from, kind: 'sigIn' }, { x, y, from, to, kind: 'wait' }, { x, y, to, kind: 'sigOut' }];
 const edgePoint = (x, y, s) => ({ x: x + 0.5 + DX[s] * 0.5, y: y + 0.5 + DY[s] * 0.5 });
 function segPoint(s, t) {
   const cx = s.x + 0.5, cy = s.y + 0.5;
   if (s.kind === 'tunnel') return { x: s.x + 0.5, y: s.y + 0.5, hidden: true };
   if (s.kind === 'tunnelIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t, hidden: t > 0.8 }; }
   if (s.kind === 'tunnelOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t, hidden: t < 0.2 }; }
-  if (s.kind === 'start') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
-  if (s.kind === 'goal') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
+  if (s.kind === 'start' || s.kind === 'sigOut') { const e = edgePoint(s.x, s.y, s.to); return { x: cx + (e.x - cx) * t, y: cy + (e.y - cy) * t }; }
+  if (s.kind === 'wait') return { x: cx, y: cy };
+  if (s.kind === 'goal' || s.kind === 'sigIn') { const e = edgePoint(s.x, s.y, s.from); return { x: e.x + (cx - e.x) * t, y: e.y + (cy - e.y) * t }; }
   const a = edgePoint(s.x, s.y, s.from), b = edgePoint(s.x, s.y, s.to);
   if (s.to === opp(s.from)) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   const kx = cx + 0.5 * (DX[s.from] + DX[s.to]), ky = cy + 0.5 * (DY[s.from] + DY[s.to]);
@@ -303,7 +308,8 @@ function posAt(p, d) {
   if (d <= 0) return { x: p.sx + 0.5 + DX[p.sd] * d, y: p.sy + 0.5 + DY[p.sd] * d };
   if (d >= p.cum[n]) return segPoint(p.segs[n - 1], 1);
   const i = Math.min(n - 1, lastAtOrBelow(p.cum, d, n + 1));
-  return segPoint(p.segs[i], (d - p.cum[i]) / segLength(p.segs[i]));
+  const len = segLength(p.segs[i]);
+  return segPoint(p.segs[i], len ? (d - p.cum[i]) / len : 0);
 }
 function carsAt(p, t) {
   const d = distAt(p, t), out = [];
@@ -319,8 +325,8 @@ function solveMulti(L, inv, nodeLimit) {
   const left = { ...inv };
   const got = new Set();
   let sw = 0, open = 0;
-  const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5,
-    segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start' }], times: [0], cum: [0, 0.5],
+  const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5 / td.speed,
+    segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [0], cum: [0, 0.5],
     sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
   // Exhaustive search only (not the random blind runs, so blind steps stay comparable with the
   // other levels): a lower bound on the new pieces each train still needs. A 0-1 breadth-first
@@ -343,7 +349,7 @@ function solveMulti(L, inv, nodeLimit) {
   function goalDistances(ti) {
     const d = dist[ti], goalCell = trains[ti].goal[1] * W + trains[ti].goal[0];
     const bridges = (left.woodBridge || 0) + (left.steelBridge || 0);
-    const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0);
+    const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0) + (left.signal || 0);
     const cost = (i) => {
       const ch = cells[i].ch;
       if (cells[i].fixed || placed.has(i) || 'OYGKLR'.includes(ch)) return 0;
@@ -364,7 +370,7 @@ function solveMulti(L, inv, nodeLimit) {
       }
     }
   }
-  const push = (tr, s) => { tr.times.push(tr.t); tr.segs.push(s); tr.cum.push(tr.cum[tr.cum.length - 1] + segLength(s)); tr.t += segTime(s); };
+  const push = (tr, s) => { if (tr.td.speed !== 1) s = { ...s, v: tr.td.speed }; tr.times.push(tr.t); tr.segs.push(s); tr.cum.push(tr.cum[tr.cum.length - 1] + segLength(s)); tr.t += segTime(s); };
   const pop = (tr, n, t) => { for (let k = 0; k < n; k++) { tr.segs.pop(); tr.times.pop(); tr.cum.pop(); } tr.t = t; };
 
   // Checks the times k * COLLIDE_STEP from sample k0 up to time `until`. Returns the next sample
@@ -520,7 +526,7 @@ function solveMulti(L, inv, nodeLimit) {
       if (p) {
         if (BRIDGE_MAX[p.type] && weight > BRIDGE_MAX[p.type]) return;
         const ex = exitFor(p, entry);
-        if (ex >= 0) go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+        if (ex >= 0) go(p.type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
         return;
       }
       if (!'.c~'.includes(cell.ch)) return;
@@ -530,6 +536,7 @@ function solveMulti(L, inv, nodeLimit) {
         for (const b of ['woodBridge', 'steelBridge']) if (weight <= BRIDGE_MAX[b]) opts.push([b, so, opp(entry)]);
       } else {
         opts.push(['straight', so, opp(entry)]);
+        if (left.signal) opts.push(['signal', so, opp(entry)]);
         for (const ex of [(entry + 1) % 4, (entry + 3) % 4]) opts.push(['curve', ((ex + 1) % 4 === entry) ? ex : entry, ex]);
         opts.push(['cross', 0, opp(entry)]);
       }
@@ -537,7 +544,7 @@ function solveMulti(L, inv, nodeLimit) {
       for (const [type, o, ex] of opts) {
         if (!left[type]) continue;
         left[type]--; placed.set(i, { type, o });
-        go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+        go(type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
         placed.delete(i); left[type]++;
       }
     } finally {
@@ -608,6 +615,19 @@ LEVELS.forEach((L, k) => {
     const r7 = solve({ ...L, _noCollide: true }, L.inv, 5e6);
     extra += ` | solutions ${r.solutions}, closest ${r.best ? r.best.gap.toFixed(2) : '-'}` +
       ` | trains never crash: ${r7.anyMin === null ? 'unsolvable' : r7.maxCoins + ' coins, ' + r7.solutions + ' solutions'}`;
+  }
+  const fastTrains = [L.train, L.train2, L.train3].filter((t) => t && t.fast);
+  if (fastTrains.length) {
+    // Diagnostics: does the express speed matter? All trains at normal speed:
+    const slow = (t) => t && { ...t, fast: false };
+    const r8 = solve({ ...L, train: slow(L.train), train2: slow(L.train2), train3: slow(L.train3) }, L.inv, 5e6);
+    extra += ` | no express: ${r8.anyMin === null ? 'unsolvable' : r8.maxCoins + ' coins, ' + r8.solutions + ' solutions'}`;
+  }
+  if (L.inv.signal) {
+    // Diagnostics: are the waits needed? Signals become plain straights:
+    const inv2 = { ...L.inv, straight: (L.inv.straight || 0) + L.inv.signal, signal: 0 };
+    const r9 = solve(L, inv2, 5e6);
+    extra += ` | signals as straights: ${r9.anyMin === null ? 'unsolvable' : r9.maxCoins + ' coins, ' + r9.solutions + ' solutions'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

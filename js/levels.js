@@ -12,7 +12,7 @@
 //   G  gate, K  lever (configured in `gates`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
-// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge (missing = 0).
+// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, signal (missing = 0).
 //        Bridges go only on water and water takes only bridges. A bridge collapses under a train
 //        heavier than its max: woodBridge 3, steelBridge 6.
 // train: { wagons, load } (default 2 wagons, no load). Weight = 1 (loco) + wagons + load, load <= wagons.
@@ -36,6 +36,8 @@
 //           station `b` (the first train is red). Both trains leave when Kör is pressed and share the track,
 //           switches and gates. They crash if any of their cars meet; coins count for either train.
 // train3:   the same for a third (green) train from `d` to `e` (needs train2).
+// fast:     true in train, train2 or train3 = an express: it drives twice as fast (FAST in js/game.js).
+// signal:   a piece in inv: a straight where the train stops in the middle and waits (WAIT_T).
 const LEVELS = [
   // ---------- Sommarängen: the basics ----------
   {
@@ -805,6 +807,55 @@ const LEVELS = [
       { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
     ],
     inv: { straight: 6, curve: 11, cross: 2 },
+  },
+  {
+    // The blue train is an express (twice as fast), but the switch wants the red one first.
+    id: 'snabbtaget',
+    name: 'Snabbtåget',
+    tip: 'Det blå tåget är ett snabbtåg: det kör dubbelt så fort som det röda!',
+    map: [
+      '....##T###',
+      '.c..#T#2-B',
+      'A...##T|##',
+      'c..Y---Y##',
+      '.c..#T#|T#',
+      '...c##T1-b',
+      'a...#T####',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1, fast: true },
+    switches: [
+      { at: [3, 3], stem: 'E', a: 'N', b: 'S', merge: true },
+      { at: [7, 3], stem: 'W', a: 'N', b: 'S' },
+    ],
+    inv: { straight: 4, curve: 10, cross: 2 },
+  },
+  {
+    // Signals: three trains on one shared track again, but here waiting is the main tool.
+    id: 'rott-ljus',
+    name: 'Rött ljus',
+    tip: 'Ny bit: signalen! Ett tåg som kör över en signal stannar en stund och kör sedan vidare.',
+    map: [
+      'e----3#....d',
+      '#T2-Y4#.....',
+      'T#|#|#T.....',
+      'B-4#Y--Y-Yca',
+      '#T##|#T.....',
+      'T###|##.....',
+      'b---4##...cA',
+    ],
+    start: 'W', goal: 'E',
+    train: { wagons: 1 },
+    train2: { start: 'W', goal: 'E', wagons: 1 },
+    train3: { start: 'W', goal: 'E', wagons: 1 },
+    switches: [
+      { at: [9, 3], stem: 'W', a: 'N', b: 'S', merge: true },
+      { at: [7, 3], stem: 'W', a: 'E', b: 'N', merge: true },
+      { at: [4, 3], stem: 'E', a: 'N', b: 'S' },
+      { at: [4, 1], stem: 'S', a: 'W', b: 'E' },
+    ],
+    inv: { straight: 3, curve: 7, cross: 1, signal: 3 },
   },
   // ---------- Månen: every level harder than Långa vägen ----------
   {
