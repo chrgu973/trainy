@@ -68,7 +68,8 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   40 Turordning (2026-12-08, 8.68, 36 pieces, rated 3.5, "really fun"): built on what made 39 a 4
   (reasoning about which train goes when). The gates are needed (with them always open it
   takes 20 pieces); 2 solutions that differ in one bend.
-  41 Ökenfrakt (2026-12-09, 10.49, 27 pieces, **not played yet**): the largest board (12×9),
+  41 Ökenfrakt (2026-12-09, 10.49, 27 pieces, rated 2.5: both load stations are obviously
+  needed, and then there is only one way): the largest board (12×9),
   with tunnels, two crossings, a wooden and a steel bridge and cargo for both trains. One
   solution; the verifier finds the tunnels, the crossings and the load stations all needed.
   To keep it verifiable the joint solver got a stronger bound on levels with tunnels (see

@@ -197,7 +197,7 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | 37 Mötet (2 coins) | 5.47 | 2 | 2026-12-08: "maybe a 2", but the player had already seen the one-coin version |
 | 38 Enkelspåret | 6.08 | 3 | fits the scale (score 4–8 = 3) |
 | 39 Vem först? | 6.15 | **4** | the scale would say 3; earlier 4s scored 9–10 |
-| 41 Ökenfrakt | 10.49 | not played yet | 2026-12-09: 12×9, tunnels, crossings, both bridges, cargo for both trains |
+| 41 Ökenfrakt | 10.49 | **2.5** | 12×9, tunnels, crossings, both bridges, cargo for both trains. "Looked hard at a glance", but the red train obviously needs both load stations, and after that there was only one way |
 | 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
@@ -206,6 +206,13 @@ stations in turn), and making the right one slower. Reasoning about timing and o
 two trains looks like a better way towards a 5 than a bigger search. Turordning (order set by
 gates that the other train opens) points the same way: 3.5 and "really fun", against a
 score that predicts 3.
+
+Ökenfrakt (10.49, rated 2.5) is the opposite case and the biggest miss so far. A big board
+with every mechanic looked hard, but one deduction (the red train must pass both load
+stations) gave the skeleton, and the board, narrowed with rocks so the solver could finish
+it, left only one way to do it. The trains never come near each other, so there is no
+order or timing to reason about. Blind steps count possibilities a person rules out at a
+glance (as with Nystanet), and size and number of mechanics do not make a level hard.
 
 ### Rating drift (noted by the player, 2026-12-08)
 The player is learning to see patterns faster, so ratings may be lower now than at the start
