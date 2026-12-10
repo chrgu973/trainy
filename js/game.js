@@ -1725,13 +1725,14 @@ function buildBackground() {
     else if (free && th.tufts && c.seed > 0.55) drawTuft(g, c, px, py, s);
     else if (free && th.pebbles) drawPebbles(g, c, px, py, s);
     else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
-    if (c.terrain === 'rock') (th.paving ? drawBuilding : drawRock)(g, c, px, py, s);
+    if (c.terrain === 'rock' && !th.paving) drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, c, px, py, s);
     if (c.portal) {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
     }
   }
+  if (th.paving) drawBuildings(g, s);
   if (th.dusk) { // evening light: warm from the top-left, blue towards the bottom-right
     const dg = g.createLinearGradient(0, 0, W, H);
     dg.addColorStop(0, 'rgba(255,170,90,.16)'); dg.addColorStop(1, 'rgba(70,60,150,.2)');
@@ -1767,10 +1768,9 @@ function drawPaving(g, c, px, py, s) {
   }
 }
 
-// A building seen from above: neighbouring rock cells are one building, so only its outer
-// sides get a parapet and a long evening shadow. Colour per building; on the roof a lit
-// skylight, an air-conditioning unit, a water tank or a small roof garden.
-const ROOFS = [['#b5574b', '#8e3f36'], ['#8a8f98', '#646a73'], ['#c99a58', '#a37838'], ['#5f8f8a', '#436b67'], ['#9c7bb0', '#76588a']];
+// Roof colours of the houses in Storstaden: [lit slope, end slope, slope in shade]
+const ROOFS = [['#e08a5c', '#b3593a', '#8a3f27'], ['#c9654a', '#9c4431', '#73301f'], ['#b97a52', '#8e5634', '#663b22'],
+  ['#8f98a3', '#68717c', '#4c535c'], ['#d69a5a', '#a8713a', '#7c5226']];
 function buildingOf(c) {
   // the smallest cell index of the connected rock cells (cached per cell)
   if (c.block !== undefined) return c.block;
@@ -1785,59 +1785,143 @@ function buildingOf(c) {
   for (const n of seen) n.block = b;
   return b;
 }
-function drawBuilding(g, c, px, py, s) {
-  const rockAt = (side) => { const n = cellAt(c.x + DX[side], c.y + DY[side]); return !!n && n.terrain === 'rock'; };
-  const roof = ROOFS[Math.floor(hash(buildingOf(c)) * ROOFS.length)];
-  const inset = s * 0.05, x0 = px + (rockAt(W) ? 0 : inset), y0 = py + (rockAt(N) ? 0 : inset);
-  const x1 = px + s - (rockAt(E) ? 0 : inset), y1 = py + s - (rockAt(S) ? 0 : inset);
-  // long shadow towards the bottom-right on the street
-  g.fillStyle = 'rgba(30,25,50,.3)';
-  if (!rockAt(S)) g.fillRect(x0 + s * 0.12, y1, x1 - x0, s * 0.14);
-  if (!rockAt(E)) g.fillRect(x1, y0 + s * 0.12, s * 0.14, y1 - y0);
-  const gr = g.createLinearGradient(0, 0, cols * s, rows * s); // across the board, so a roof has no seams
-  gr.addColorStop(0, roof[0]); gr.addColorStop(1, roof[1]);
-  g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0);
-  // parapet on the outer sides: light on the north and west, dark on the south and east
-  const p = s * 0.05;
-  g.fillStyle = 'rgba(255,255,255,.28)';
-  if (!rockAt(N)) g.fillRect(x0, y0, x1 - x0, p);
-  if (!rockAt(W)) g.fillRect(x0, y0, p, y1 - y0);
-  g.fillStyle = 'rgba(0,0,0,.22)';
-  if (!rockAt(S)) g.fillRect(x0, y1 - p, x1 - x0, p);
-  if (!rockAt(E)) g.fillRect(x1 - p, y0, p, y1 - y0);
-  const r = rng(c.seed + 0.5), kind = Math.floor(c.seed * 5);
-  const cx = px + s * (0.35 + r() * 0.3), cy = py + s * (0.35 + r() * 0.3);
-  if (kind === 0 || kind === 3) { // lit skylight
-    const w = s * 0.26, h = s * 0.18;
-    const gl = g.createRadialGradient(cx, cy, 0, cx, cy, s * 0.3);
-    gl.addColorStop(0, 'rgba(255,215,120,.45)'); gl.addColorStop(1, 'rgba(255,215,120,0)');
-    g.fillStyle = gl; g.fillRect(cx - s * 0.3, cy - s * 0.3, s * 0.6, s * 0.6);
-    g.fillStyle = '#ffe08a'; g.fillRect(cx - w / 2, cy - h / 2, w, h);
-    g.strokeStyle = 'rgba(90,70,40,.6)'; g.lineWidth = Math.max(1, s * 0.012);
-    g.strokeRect(cx - w / 2, cy - h / 2, w, h);
-    g.beginPath(); g.moveTo(cx, cy - h / 2); g.lineTo(cx, cy + h / 2); g.stroke();
-  } else if (kind === 1) { // air-conditioning unit with a fan
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx - s * 0.11, cy - s * 0.07, s * 0.26, s * 0.2);
-    g.fillStyle = '#d8dce0'; g.fillRect(cx - s * 0.13, cy - s * 0.1, s * 0.26, s * 0.2);
-    g.fillStyle = '#7d858c'; g.beginPath(); g.arc(cx - s * 0.04, cy, s * 0.06, 0, 7); g.fill();
-    g.strokeStyle = '#d8dce0'; g.lineWidth = Math.max(1, s * 0.01);
-    g.beginPath(); g.moveTo(cx - s * 0.1, cy); g.lineTo(cx + s * 0.02, cy); g.moveTo(cx - s * 0.04, cy - s * 0.06); g.lineTo(cx - s * 0.04, cy + s * 0.06); g.stroke();
-  } else if (kind === 2) { // round water tank
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(cx + s * 0.03, cy + s * 0.04, s * 0.12, 0, 7); g.fill();
-    const tg = g.createRadialGradient(cx - s * 0.04, cy - s * 0.04, s * 0.01, cx, cy, s * 0.12);
-    tg.addColorStop(0, '#9c8a73'); tg.addColorStop(1, '#5e4f3d');
-    g.fillStyle = tg; g.beginPath(); g.arc(cx, cy, s * 0.12, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(40,30,20,.5)'; g.lineWidth = Math.max(1, s * 0.01);
-    g.beginPath(); g.arc(cx, cy, s * 0.08, 0, 7); g.stroke();
-  } else { // small roof garden
-    g.fillStyle = '#5f8f3e'; g.fillRect(cx - s * 0.14, cy - s * 0.1, s * 0.28, s * 0.2);
-    for (let k = 0; k < 4; k++) {
-      g.fillStyle = k % 2 ? '#86c35a' : '#4f7f33';
-      g.beginPath(); g.arc(cx - s * 0.09 + k * s * 0.06, cy + (k % 2 ? -0.03 : 0.03) * s, s * 0.04, 0, 7); g.fill();
+// One roof slope: fill, then rows of tiles parallel to the eave (rows along the x or y axis)
+function drawRoofSlope(g, pts, fill, along, s) {
+  g.save();
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  for (const [x, y] of pts.slice(1)) g.lineTo(x, y);
+  g.closePath(); g.fillStyle = fill; g.fill(); g.clip();
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const row = s * 0.085, tile = s * 0.07;
+  g.lineWidth = Math.max(1, s * 0.012);
+  if (along === 'x') {
+    for (let y = y0 + row, k = 0; y < y1; y += row, k++) {
+      g.strokeStyle = 'rgba(60,20,10,.35)'; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+      g.strokeStyle = 'rgba(255,235,210,.18)'; g.beginPath(); g.moveTo(x0, y - row * 0.45); g.lineTo(x1, y - row * 0.45); g.stroke();
+      g.strokeStyle = 'rgba(60,20,10,.22)'; g.beginPath();
+      for (let x = x0 + (k % 2) * tile / 2; x < x1; x += tile) { g.moveTo(x, y - row); g.lineTo(x, y); }
+      g.stroke();
+    }
+  } else {
+    for (let x = x0 + row, k = 0; x < x1; x += row, k++) {
+      g.strokeStyle = 'rgba(60,20,10,.35)'; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+      g.strokeStyle = 'rgba(255,235,210,.18)'; g.beginPath(); g.moveTo(x - row * 0.45, y0); g.lineTo(x - row * 0.45, y1); g.stroke();
+      g.strokeStyle = 'rgba(60,20,10,.22)'; g.beginPath();
+      for (let y = y0 + (k % 2) * tile / 2; y < y1; y += tile) { g.moveTo(x - row, y); g.lineTo(x, y); }
+      g.stroke();
     }
   }
-  if (c.seed > 0.55 && c.seed < 0.62) { // a red warning light on a tall building
-    g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(x1 - s * 0.14, y0 + s * 0.14, s * 0.025, 0, 7); g.fill();
+  g.restore();
+}
+
+// All houses of the level. Each group of neighbouring rock cells is one building with one roof
+// colour; it is split into rectangles (largest first) and every rectangle gets its own pitched
+// roof, so each ridge runs straight along its rectangle. Where a rectangle meets another part
+// of the same building it has no eave and no hipped end; a square wing has its ridge pointing
+// into the building. Shadows first, so no roof lies under another house's shadow.
+function drawBuildings(g, s) {
+  const rock = (x, y) => { const c = cellAt(x, y); return !!c && c.terrain === 'rock'; };
+  g.fillStyle = 'rgba(30,25,50,.3)';
+  g.beginPath();
+  for (const c of cells) {
+    if (c.terrain !== 'rock') continue;
+    const px = c.x * s, py = c.y * s;
+    if (!rock(c.x, c.y + 1)) g.rect(px + s * 0.12, py + s * 0.94, s, s * 0.16);
+    if (!rock(c.x + 1, c.y)) g.rect(px + s * 0.94, py + s * 0.12, s * 0.16, s);
+  }
+  g.fill();
+  const rects = [];
+  const left = new Set(cells.filter((c) => c.terrain === 'rock').map((c) => c.y * cols + c.x));
+  const free = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && left.has(y * cols + x);
+  while (left.size) {
+    let best = null;
+    for (const i of left) {
+      const x = i % cols, y = Math.floor(i / cols);
+      for (let w = 1; free(x + w - 1, y); w++) {
+        for (let h = 1; ; h++) {
+          let ok = true;
+          for (let k = 0; k < w && ok; k++) ok = free(x + k, y + h - 1);
+          if (!ok) break;
+          const better = !best || w * h > best.w * best.h || (w * h === best.w * best.h && Math.max(w, h) > Math.max(best.w, best.h));
+          if (better) best = { x, y, w, h };
+        }
+      }
+    }
+    for (let dy = 0; dy < best.h; dy++) for (let dx = 0; dx < best.w; dx++) left.delete((best.y + dy) * cols + best.x + dx);
+    best.b = buildingOf(cellAt(best.x, best.y));
+    rects.push(best);
+  }
+  rects.sort((a, b) => a.w * a.h - b.w * b.h).forEach((r) => drawRoof(g, r, s));
+}
+
+function drawRoof(g, r, s) {
+  const same = (x, y) => { const c = cellAt(x, y); return !!c && c.terrain === 'rock' && buildingOf(c) === r.b; };
+  const touch = (side) => {
+    for (let k = 0; k < (side % 2 ? r.h : r.w); k++) {
+      const x = side === E ? r.x + r.w : side === W ? r.x - 1 : r.x + k;
+      const y = side === S ? r.y + r.h : side === N ? r.y - 1 : r.y + k;
+      if (same(x, y)) return true;
+    }
+    return false;
+  };
+  const tN = touch(N), tE = touch(E), tS = touch(S), tW = touch(W);
+  const ins = s * 0.06;
+  const x0 = r.x * s + (tW ? 0 : ins), y0 = r.y * s + (tN ? 0 : ins);
+  const x1 = (r.x + r.w) * s - (tE ? 0 : ins), y1 = (r.y + r.h) * s - (tS ? 0 : ins);
+  let horiz;
+  if (r.w !== r.h) horiz = r.w > r.h;
+  else if ((tE || tW) !== (tN || tS)) horiz = tE || tW;      // a wing: ridge into the building
+  else horiz = hash(r.b + r.x * 0.37 + r.y * 0.11) < 0.5;
+  const [lit, mid, dark] = ROOFS[Math.floor(hash(r.b) * ROOFS.length)];
+  if (horiz) {
+    const ry = (y0 + y1) / 2, d = (y1 - y0) / 2;
+    const rx0 = tW ? x0 : Math.min(x0 + d, (x0 + x1) / 2), rx1 = tE ? x1 : Math.max(x1 - d, (x0 + x1) / 2);
+    drawRoofSlope(g, [[x0, y0], [x1, y0], [rx1, ry], [rx0, ry]], lit, 'x', s);
+    drawRoofSlope(g, [[rx0, ry], [rx1, ry], [x1, y1], [x0, y1]], dark, 'x', s);
+    if (!tW) drawRoofSlope(g, [[x0, y0], [rx0, ry], [x0, y1]], lit, 'y', s);
+    if (!tE) drawRoofSlope(g, [[x1, y0], [x1, y1], [rx1, ry]], mid, 'y', s);
+    g.strokeStyle = 'rgba(70,25,10,.35)'; g.lineWidth = Math.max(1, s * 0.012);
+    g.beginPath();
+    if (!tW) { g.moveTo(x0, y0); g.lineTo(rx0, ry); g.lineTo(x0, y1); }
+    if (!tE) { g.moveTo(x1, y0); g.lineTo(rx1, ry); g.lineTo(x1, y1); }
+    g.stroke();
+    g.strokeStyle = 'rgba(255,240,220,.5)'; g.lineWidth = Math.max(1, s * 0.025);
+    g.beginPath(); g.moveTo(rx0, ry); g.lineTo(rx1, ry); g.stroke();
+  } else {
+    const rx = (x0 + x1) / 2, d = (x1 - x0) / 2;
+    const ry0 = tN ? y0 : Math.min(y0 + d, (y0 + y1) / 2), ry1 = tS ? y1 : Math.max(y1 - d, (y0 + y1) / 2);
+    drawRoofSlope(g, [[x0, y0], [rx, ry0], [rx, ry1], [x0, y1]], lit, 'y', s);
+    drawRoofSlope(g, [[rx, ry0], [x1, y0], [x1, y1], [rx, ry1]], dark, 'y', s);
+    if (!tN) drawRoofSlope(g, [[x0, y0], [x1, y0], [rx, ry0]], lit, 'x', s);
+    if (!tS) drawRoofSlope(g, [[x0, y1], [rx, ry1], [x1, y1]], mid, 'x', s);
+    g.strokeStyle = 'rgba(70,25,10,.35)'; g.lineWidth = Math.max(1, s * 0.012);
+    g.beginPath();
+    if (!tN) { g.moveTo(x0, y0); g.lineTo(rx, ry0); g.lineTo(x1, y0); }
+    if (!tS) { g.moveTo(x0, y1); g.lineTo(rx, ry1); g.lineTo(x1, y1); }
+    g.stroke();
+    g.strokeStyle = 'rgba(255,240,220,.5)'; g.lineWidth = Math.max(1, s * 0.025);
+    g.beginPath(); g.moveTo(rx, ry0); g.lineTo(rx, ry1); g.stroke();
+  }
+  // eaves: a thin dark edge where the roof ends at the street
+  g.strokeStyle = 'rgba(50,20,10,.45)'; g.lineWidth = Math.max(1, s * 0.015);
+  g.beginPath();
+  if (!tN) { g.moveTo(x0, y0); g.lineTo(x1, y0); }
+  if (!tS) { g.moveTo(x0, y1); g.lineTo(x1, y1); }
+  if (!tW) { g.moveTo(x0, y0); g.lineTo(x0, y1); }
+  if (!tE) { g.moveTo(x1, y0); g.lineTo(x1, y1); }
+  g.stroke();
+  const seed = hash(r.b * 3.1 + r.x + r.y * 7);
+  if (seed > 0.35) { // a brick chimney on the lit slope, with its shadow
+    const t = 0.25 + seed * 0.5;
+    const cx = horiz ? x0 + (x1 - x0) * t : x0 + (x1 - x0) * 0.27;
+    const cy = horiz ? y0 + (y1 - y0) * 0.27 : y0 + (y1 - y0) * t;
+    const w = s * 0.13;
+    g.fillStyle = 'rgba(30,20,20,.35)'; g.fillRect(cx - w / 2 + s * 0.05, cy - w / 2 + s * 0.06, w, w);
+    g.fillStyle = '#9a4a36'; g.fillRect(cx - w / 2, cy - w / 2, w, w);
+    g.fillStyle = '#3a2a26'; g.fillRect(cx - w * 0.28, cy - w * 0.28, w * 0.56, w * 0.56);
+    g.strokeStyle = 'rgba(255,220,200,.35)'; g.lineWidth = Math.max(1, s * 0.01);
+    g.strokeRect(cx - w / 2, cy - w / 2, w, w);
   }
 }
 
