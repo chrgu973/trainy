@@ -9,7 +9,7 @@
 //                          1  curve N-E  2  curve E-S  3  curve S-W  4  curve W-N
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
 //   L  load/unload station (configured in `cargo`)
-//   G  gate, K  lever (configured in `gates`)
+//   G  gate, K  lever (configured in `gates`, or in `switches` for a switch lever)
 //   z  zebra trail (grass you can build on), Z  the trail cell where the herd starts (needs `herd`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
@@ -24,6 +24,9 @@
 // switches: [{ at: [x, y], stem, a, b }] a train entering from the stem goes to a, then b, then a ...
 //           a train entering from a or b always leaves through the stem.
 //           merge: true = only used to join two tracks; drawn without the direction arrow.
+//           lever: [x, y], leverAxis: 'EW' | 'NS' = a switch lever (K, straight fixed track): the switch no
+//           longer changes by itself; it stays on a (then b ...) and flips each time a train passes the lever.
+//           The lever and a small box at the switch share a colour.
 // cargo:    [{ at: [x, y], axis: 'EW' | 'NS', kind: 'load' | 'unload' }] straight fixed track the train can pass
 //           both ways; load adds one crate (nothing if all wagons are full), unload removes one (nothing if empty).
 // gates:    [{ at: [x, y], axis: 'EW' | 'NS', lever: [x, y], leverAxis: 'EW' | 'NS' }] the gate is closed (a train
@@ -728,7 +731,79 @@ const LEVELS = [
     cargo: [{ at: [4, 1], axis: 'EW', kind: 'load' }, { at: [1, 3], axis: 'NS', kind: 'load' }],
     inv: { straight: 9, curve: 10 },
   },
-  // ---------- Öknen: a red and a blue train run at the same time ----------
+  // ---------- Öknen: water towers, then a red and a blue train at the same time ----------
+  {
+    id: 'vattentornet',
+    name: 'Vattentornet',
+    tip: 'Nytt: vatten! Droppen på loket visar hur många rutor tåget kan köra till. Kör på en ruta bredvid ett vattentorn (blå ram), så fyller tåget på.',
+    map: [
+      '.........',
+      '.........',
+      '..c..T..#',
+      'A...c....',
+      '..V...c#.',
+      '.........',
+      '.T......B',
+    ],
+    start: 'E',
+    goal: 'W',
+    train: { wagons: 1, water: 8 },
+    inv: { straight: 6, curve: 8 },
+  },
+  {
+    id: 'torkan',
+    name: 'Torkan',
+    tip: 'Här räcker vattnet bara 6 rutor.',
+    map: [
+      '......c..',
+      '..VV.T...',
+      '.........',
+      'A........',
+      '.#.c..Vcc',
+      '.........',
+      '.......B.',
+    ],
+    start: 'E',
+    goal: 'N',
+    train: { wagons: 1, water: 6 },
+    inv: { straight: 8, curve: 11 },
+  },
+  {
+    id: 'hettan',
+    name: 'Hettan',
+    tip: 'Den längsta ökenresan hittills.',
+    map: [
+      '....B...T',
+      'A...c....',
+      '..T...c..',
+      '...#.V...',
+      '#..c..VV.',
+      '..T......',
+      '.........',
+    ],
+    start: 'E',
+    goal: 'S',
+    train: { wagons: 1, water: 7 },
+    inv: { straight: 11, curve: 11 },
+  },
+  {
+    id: 'tre-torn',
+    name: 'Tre torn',
+    tip: 'Tre vattentorn och fyra mynt.',
+    map: [
+      'A..c.....',
+      '.........',
+      '.T.......',
+      '#V...V...',
+      '..#...Vc.',
+      '..Tc.....',
+      '.....c..B',
+    ],
+    start: 'E',
+    goal: 'N',
+    train: { wagons: 1, water: 7 },
+    inv: { straight: 10, curve: 11 },
+  },
   {
     id: 'motet',
     name: 'Mötet',

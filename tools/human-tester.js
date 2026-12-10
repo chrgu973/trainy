@@ -51,9 +51,10 @@ function parse(L) {
     G.portals.set(ay * W + ax, { side: DIRS[as], to: [bx, by], outDir: DIRS[bs] });
     G.portals.set(by * W + bx, { side: DIRS[bs], to: [ax, ay], outDir: DIRS[as] });
   }
-  (L.switches || []).forEach((s, k) => G.switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b] }));
+  (L.switches || []).forEach((s, k) => G.switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b], lever: !!s.lever }));
   for (const c of L.cargo || []) G.cargo.set(c.at[1] * W + c.at[0], { ns: c.axis === 'NS', delta: c.kind === 'load' ? 1 : -1 });
   G.gates = new Map(); G.levers = new Map();
+  (L.switches || []).forEach((s, k) => { if (s.lever) G.levers.set(s.lever[1] * W + s.lever[0], { sk: k, ns: s.leverAxis === 'NS' }); });
   (L.gates || []).forEach((g, k) => {
     G.gates.set(g.at[1] * W + g.at[0], { k, ns: g.axis === 'NS' });
     G.levers.set(g.lever[1] * W + g.lever[0], { k, ns: g.leverAxis === 'NS' });
@@ -139,7 +140,7 @@ function advance(G, st, onStep = null) {
     }
     if (c.ch === 'Y') {
       const s = G.switches.get(i);
-      if (entry === s.stem) { const bit = 1 << s.k; const ex = (st.sw & bit) ? s.b : s.a; st.sw ^= bit; step(nx, ny, ex, { switchStem: s.k }); }
+      if (entry === s.stem) { const bit = 1 << s.k; const ex = (st.sw & bit) ? s.b : s.a; if (!s.lever) st.sw ^= bit; step(nx, ny, ex, { switchStem: s.k }); }
       else if (entry === s.a || entry === s.b) step(nx, ny, s.stem, {});
       else return { type: 'fail', reason: 'mismatch' };
       continue;
@@ -154,8 +155,9 @@ function advance(G, st, onStep = null) {
     if (c.ch === 'K') {
       const g = G.levers.get(i);
       if ((entry % 2 === 0) !== g.ns) return { type: 'fail', reason: 'mismatch' };
-      st.open |= 1 << g.k;
-      step(nx, ny, (entry + 2) % 4, { lever: true });
+      if (g.sk !== undefined) st.sw ^= 1 << g.sk; // a switch lever flips its switch
+      else st.open |= 1 << g.k;
+      step(nx, ny, (entry + 2) % 4, { lever: g.sk === undefined });
       continue;
     }
     if (c.ch === 'R') {
@@ -243,7 +245,7 @@ function objectives(G, st) {
   // The player sees a closed gate and its lever in the same colour and plans to pull the
   // lever: levers of closed gates are targets too.
   const closed = closedGates(G, st);
-  for (const [i, g] of G.levers) if (closed & (1 << g.k)) { open += 1; cells.push(i); }
+  for (const [i, g] of G.levers) if (g.sk === undefined && closed & (1 << g.k)) { open += 1; cells.push(i); }
   if (!cells.length) cells.push(G.goal[1] * G.W + G.goal[0]);
   return { open, cells };
 }
@@ -493,6 +495,7 @@ if (require.main === module) {
     if (ONLY && !ONLY.includes(k + 1)) return;
     if (L.train2) { console.log(`${k + 1}. ${L.name}: two trains, not rated (the human tester drives one train)`); return; }
     if (L.herd) { console.log(`${k + 1}. ${L.name}: zebra herd, not rated (the human tester has no timing)`); return; }
+    if ([L.train, L.train2, L.train3].some((t) => t && t.water)) { console.log(`${k + 1}. ${L.name}: water, not rated (the human tester has no water rule)`); return; }
     const r = rate(L);
     if (r.error) { console.log(`${k + 1}. ${L.name}: ${r.error}`); return; }
     const h = r.human;

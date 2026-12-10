@@ -278,3 +278,12 @@ calibration table.
 
 ## Out of scope
 No player statistics or telemetry.
+
+### Water towers (2026-12-10): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Vattentornet (test) | 4.44 | 1.5 | the intro, easy |
+| Oasen (test) | 5.41 | 1.5 | dropped: too like Vattentornet |
+| Torkan (test) | 5.88 | **3** | water 6, "a little bit harder" |
+| Tre torn (test) | 6.19 | **3.5** | three towers, four coins; the best of the round |
+| Hettan (test) | 5.97 | 2 | played last, after "getting the hang of it" |

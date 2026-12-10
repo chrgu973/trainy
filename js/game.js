@@ -364,6 +364,7 @@ let deliver = 0;           // crates the train must bring to the goal
 // have one; a second (blue) train runs from 'a' to 'b' and a third (green) from 'd' to 'e'.
 // All of them leave at once.
 let trainDefs = [];
+let nearTower = new Set();  // cells next to a water tower (a train driving onto one fills up)
 // Zebra herd (`herd: { dir, len, speed }`): zebras walk round a closed trail of z cells (starting
 // at Z) for ever; a train that touches one crashes. Track can be built across the trail.
 let herd = null;           // { segs, cum, lap, d0, v, len } or null
@@ -425,6 +426,7 @@ function parseLevel(def, seedBase = 0) {
         high: !!(L.high && L.high[y] && L.high[y][x] === '^') };
       if (ch === '#') c.terrain = 'rock';
       else if (ch === 'T') c.terrain = 'tree';
+      else if (ch === 'V') c.terrain = 'tower';
       else if (ch === '~') c.terrain = 'water';
       else if (ch === 'c') c.coin = true;
       else if (ch === 'z' || ch === 'Z') { c.trail = true; c.herdStart = ch === 'Z'; }
@@ -458,14 +460,18 @@ function parseLevel(def, seedBase = 0) {
     portals.set(by * cols + bx, { side: DIR[bs], to: [ax, ay], outDir: DIR[as], color: TUNNEL_COLORS[k % 4] });
   });
   switches = new Map();
+  gateAt = new Map(); leverAt = new Map();
+  const nGates = (L.gates || []).length;
   (L.switches || []).forEach((sw, k) => {
-    switches.set(sw.at[1] * cols + sw.at[0], { k, stem: DIR[sw.stem], a: DIR[sw.a], b: DIR[sw.b], merge: !!sw.merge });
+    // A switch with a lever keeps its way until a train passes the lever, which flips it
+    const color = sw.lever ? GATE_COLORS[(nGates + k) % GATE_COLORS.length] : null;
+    switches.set(sw.at[1] * cols + sw.at[0], { k, stem: DIR[sw.stem], a: DIR[sw.a], b: DIR[sw.b], merge: !!sw.merge, lever: !!sw.lever, color });
+    if (sw.lever) leverAt.set(sw.lever[1] * cols + sw.lever[0], { sk: k, ns: sw.leverAxis === 'NS', color });
   });
   cargoAt = new Map();
   (L.cargo || []).forEach((cg) => {
     cargoAt.set(cg.at[1] * cols + cg.at[0], { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
   });
-  gateAt = new Map(); leverAt = new Map();
   (L.gates || []).forEach((g, k) => { // in the editor a gate can be waiting for its lever
     const color = GATE_COLORS[k % GATE_COLORS.length];
     gateAt.set(g.at[1] * cols + g.at[0], { k, ns: g.axis === 'NS', color });
@@ -486,14 +492,19 @@ function parseLevel(def, seedBase = 0) {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     if (k === 0 && t2.swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
-      trainDefs.push({ start: goalCell, goal: startCell, dir: goalSide, side: startDir, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
+      trainDefs.push({ start: goalCell, goal: startCell, dir: goalSide, side: startDir, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0, water: t2.water || 0 });
       return;
     }
     trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === k + 1),
       goal: cells.find((c) => c.station === 'goal' && c.trainNo === k + 1),
-      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
+      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0, water: t2.water || 0 });
   });
   herd = buildHerd();
+  nearTower = new Set();
+  for (const c of cells) if (c.terrain === 'tower') for (let d = 0; d < 4; d++) {
+    const n = cellAt(c.x + DX[d], c.y + DY[d]);
+    if (n) nearTower.add(n.y * cols + n.x);
+  }
   // Weight matters when there are bridges or ramps and either the load can change or a
   // train is too heavy for one of them.
   const limits = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0).map((t) => BRIDGE_MAX[t]);
@@ -644,7 +655,7 @@ const WORLDS = [
   { key: 'autumn', name: 'Höstskogen', start: 'tunneln' },
   { key: 'savanna', name: 'Savannen', start: 'stalbron' },
   { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
-  { key: 'desert', name: 'Öknen', start: 'motet' },
+  { key: 'desert', name: 'Öknen', start: 'vattentornet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
   { key: 'city', name: 'Storstaden', start: 'centralen' },
 ];
@@ -890,6 +901,12 @@ function stepTrain(tr, sh) {
   const fail = (reason) => ({ result: 'crash', reason, at: edgePoint(x, y, dir) });
   const move = (s, ex) => { push(s); tr.x = nx; tr.y = ny; tr.dir = ex; return null; };
   if (!c) return fail('offmap');
+  if (td.water) {
+    // Every cell the train drives onto uses one unit of water; next to a tower it fills up
+    if (tr.water <= 0) return { result: 'crash', reason: 'water', soft: true, at: edgePoint(x, y, dir), water: td.water };
+    tr.water = nearTower.has(ny * cols + nx) ? td.water : tr.water - 1;
+    tr.wlog.push({ t: tr.t, w: tr.water, fill: nearTower.has(ny * cols + nx), x: nx, y: ny });
+  }
   const hFrom = edgeHeight(cellAt(x, y), dir), hTo = edgeHeight(c, entry);
   if (hFrom !== hTo) return fail(hFrom > hTo ? 'cliffDown' : 'cliffUp');
   const goalHere = c.station === 'goal' ? c.trainNo : c.goalFor;
@@ -915,10 +932,10 @@ function stepTrain(tr, sh) {
   if (c.sw) {
     const sw = switches.get(idx);
     let ex;
-    if (entry === sw.stem) { ex = sh.sw[sw.k] ? sw.b : sw.a; sh.sw[sw.k] ^= 1; }
+    if (entry === sw.stem) { ex = sh.sw[sw.k] ? sw.b : sw.a; if (!sw.lever) sh.sw[sw.k] ^= 1; }
     else if (entry === sw.a || entry === sw.b) ex = sw.stem;
     else return fail('mismatch');
-    return move({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', toggle: entry === sw.stem ? sw.k : -1 }, ex);
+    return move({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', toggle: entry === sw.stem && !sw.lever ? sw.k : -1 }, ex);
   }
   if (c.gate) {
     const g = gateAt.get(idx);
@@ -929,6 +946,10 @@ function stepTrain(tr, sh) {
   if (c.lever) {
     const g = leverAt.get(idx);
     if ((entry % 2 === 0) !== g.ns) return fail('mismatch');
+    if (g.sk !== undefined) { // a switch lever: flips its switch every time
+      sh.sw[g.sk] ^= 1;
+      return move({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', toggle: g.sk }, opp(entry));
+    }
     const first = !(sh.open & (1 << g.k));
     sh.open |= 1 << g.k;
     return move({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', lever: first ? g.k : -1 }, opp(entry));
@@ -951,7 +972,7 @@ function stepTrain(tr, sh) {
     return move({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', slope: climbing ? 1 : -1 }, opp(entry));
   }
   const p = pieceAt(c);
-  if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' ? 'obstacle' : 'nopiece');
+  if (!p) return fail(c.terrain === 'rock' || c.terrain === 'tree' || c.terrain === 'tower' ? 'obstacle' : 'nopiece');
   if (isSwitchPiece(p.type)) {
     // Like a fixed switch; its state is kept per cell ('p' + index, also in the run's toggles)
     const sw = pieceSwitch(p), k = 'p' + idx;
@@ -980,7 +1001,7 @@ function stepTrain(tr, sh) {
 function simulate() {
   const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0 };
   const pswKey = () => Object.keys(sh.psw).sort().map((k) => k + sh.psw[k]).join();
-  const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load,
+  const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load, water: td.water || 0, wlog: [],
     t: (td.delay || 0) + 0.5 / td.speed, times: [td.delay || 0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
   // Endless loop: the whole state comes back (where every train is, how far apart in time, the
   // switches, the gates). Then the trains go round once more so the child sees it, and stop.
@@ -992,13 +1013,13 @@ function simulate() {
     if (!live.length) break;
     const tr = live.reduce((a, b) => (b.t < a.t ? b : a));
     if (loopEnd === Infinity) {
-      const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
+      const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${o.water},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
         '|' + sh.sw.join('') + pswKey() + '|' + sh.open;
       if (seen.has(key)) loopEnd = 2 * tr.t - seen.get(key);
       else seen.set(key, tr.t);
       // Two trains circling with periods that never line up: stop when every moving train has
       // been round the same state three times.
-      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${sh.sw.join('')}${pswKey()},${sh.open}`;
+      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${tr.water},${sh.sw.join('')}${pswKey()},${sh.open}`;
       tr.own.set(own, (tr.own.get(own) || 0) + 1);
       if (loopEnd === Infinity && live.every((o) => [...o.own.values()].some((n) => n >= 3))) loopEnd = tr.t;
     }
@@ -1011,7 +1032,7 @@ function simulate() {
   if (failure && failure.t <= loopEnd) { out = failure; tEnd = failure.t; }
   else if (loopEnd < Infinity) { out = { result: 'loop' }; tEnd = loopEnd; }
   else { out = { result: 'win' }; tEnd = Math.max(...trs.map((o) => o.t)); }
-  const plans = trs.map((o) => makePlan(o.td, o.segs, o.times, !!o.arrived));
+  const plans = trs.map((o) => ({ ...makePlan(o.td, o.segs, o.times, !!o.arrived), wlog: o.wlog, nextFill: 0 }));
   if (plans.length > 1) {
     const hit = findCollision(plans, tEnd);
     if (hit) { out = { result: 'crash', reason: 'collide', at: hit.at, who: -1 }; tEnd = hit.t; }
@@ -1268,6 +1289,7 @@ function finishRun() {
       cliffDown: 'Tåget körde över kanten! Ner från höglandet kommer tåget bara i en backe.',
       delivery: `Tåget kom fram med ${r.load} av ${dl} ${dl === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
       collide: 'Tågen krockade med varandra! Två tåg får inte vara på samma ställe samtidigt.',
+      water: r.water && `Vattnet tog slut! Med full tank kan loket köra ${r.water} rutor. Tåget fyller på när det kör på en ruta bredvid ett vattentorn.`,
       herd: 'Tåget körde in i zebrorna! Zebrorna går samma väg runt, runt hela tiden. Tåget måste komma förbi när de inte är där.',
     };
     let text = r.result === 'loop' ? 'Tåget åker i cirkel och kommer aldrig fram.' : msgs[r.reason];
@@ -1277,7 +1299,7 @@ function finishRun() {
       text = /^Tåget /.test(text) ? who + text.slice(5) : `${who}: ${text[0].toLowerCase()}${text.slice(1)}`;
     } else if (multi() && r.result === 'loop') text = 'Ett tåg åker i cirkel och kommer aldrig fram.';
     const isLoop = r.result === 'loop';
-    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'] }[r.reason];
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'], water: ['💧', 'Slut på vatten!'] }[r.reason];
     showOverlay({
       icon: isLoop ? '🔄' : special ? special[0] : '💥',
       title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
@@ -1314,6 +1336,11 @@ function updateRun(dt) {
         particles.push({ kind: 'label', text, color, x: ev.x + 0.5, y: ev.y + 0.15, vx: 0, vy: -0.45, life: 1.4, max: 1.4 });
         if (ev.changed) { Sound.cargo(ev.delta); badgePulse = time; } else Sound.error();
         updateUI();
+      }
+      // Water: a splash and a full tank where the train drives past a water tower
+      while (tr.wlog && tr.nextFill < tr.wlog.length && run.t >= tr.wlog[tr.nextFill].t + 0.5) {
+        const ev = tr.wlog[tr.nextFill++];
+        if (ev.fill) { burst(ev.x + 0.5, ev.y + 0.5, 'splash', 16); Sound.cargo(1); waterPulse[ti] = time; }
       }
       const moving = tr.dist < tr.total && run.t >= tr.times[0];
       // A late train whistles when it leaves
@@ -1807,6 +1834,12 @@ function buildBackground() {
     else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
     if (c.terrain === 'rock' && !th.paving) drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, c, px, py, s);
+    if (nearTower.has(c.y * cols + c.x) && c.terrain === 'grass' && !c.station) {
+      // next to a water tower: a soft blue patch where the train fills up
+      g.fillStyle = 'rgba(70,160,230,.18)';
+      g.beginPath(); g.roundRect ? g.roundRect(px + s * 0.06, py + s * 0.06, s * 0.88, s * 0.88, s * 0.14) : g.rect(px + s * 0.06, py + s * 0.06, s * 0.88, s * 0.88); g.fill();
+      g.strokeStyle = 'rgba(70,160,230,.45)'; g.setLineDash([s * 0.06, s * 0.05]); g.lineWidth = Math.max(1, s * 0.015); g.stroke(); g.setLineDash([]);
+    }
     if (c.portal) {
       g.fillStyle = 'rgba(0,0,0,.22)';
       g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.46, s * 0.42, 0, 0, 7); g.fill();
@@ -2778,7 +2811,7 @@ function drawLever(c, px, py) {
   const g = leverAt.get(c.y * cols + c.x);
   const s = CS, dir = g.ns ? N : E;
   blitTrack([[dir, opp(dir)]], 'fixed', px, py);
-  const pulled = gateOpening(g.k) > 0;
+  const pulled = g.sk !== undefined ? switchState(g.sk) === 1 : gateOpening(g.k) > 0;
   ctx.save();
   ctx.translate(px + s / 2, py + s / 2);
   if (g.ns) ctx.rotate(Math.PI / 2);
@@ -2815,6 +2848,96 @@ function drawDebris(px, py, type) {
 function drawWeightBadge() {
   if (showWeight) for (const p of badgePoses) if (!p.hidden) drawWeightBadgeAt(p);
 }
+// ----- Water: a drop above the locomotive with the cells it can still drive -----
+const waterPulse = [];
+function waterNow(i) {
+  const td = trainDefs[i];
+  if (!run || !run.trains || !run.trains[i].wlog) return td.water;
+  let w = td.water;
+  for (const ev of run.trains[i].wlog) { if (run.t >= ev.t + 0.5) w = ev.w; else break; }
+  return w;
+}
+function drawWaterBadges() {
+  for (const p of badgePoses) {
+    const td = trainDefs[p.i];
+    if (!td || !td.water || p.hidden) continue;
+    const s = CS, w = waterNow(p.i);
+    const pop = 1 + Math.max(0, 0.35 - (time - (waterPulse[p.i] || -9))) * 1.6;
+    const x = Math.min(cols * s - s * 0.22, Math.max(s * 0.22, p.x * s + (showWeight ? s * 0.42 : 0)));
+    const y = Math.max(s * 0.3, p.y * s - s * 0.52);
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(pop, pop);
+    const r = s * 0.15;
+    const drop = (dx, dy) => {
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - r * 1.75);
+      ctx.bezierCurveTo(dx + r * 0.45, dy - r * 1.05, dx + r, dy - r * 0.55, dx + r, dy);
+      ctx.arc(dx, dy, r, 0, Math.PI);
+      ctx.bezierCurveTo(dx - r, dy - r * 0.55, dx - r * 0.45, dy - r * 1.05, dx, dy - r * 1.75);
+      ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; drop(3, 4 + r * 0.4); ctx.fill();
+    const low = w <= 2;
+    const grad = ctx.createLinearGradient(0, -r * 1.5, 0, r);
+    grad.addColorStop(0, low ? '#f5b7b1' : '#85c1e9'); grad.addColorStop(1, low ? '#c0392b' : '#1f6fb2');
+    ctx.fillStyle = grad; drop(0, r * 0.4); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * 0.025); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${Math.round(s * 0.17)}px "Trebuchet MS", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(w), 0, r * 0.3);
+    ctx.restore();
+  }
+}
+
+// A water tower seen from above: four legs, a round wooden tank with iron bands, a flat
+// conical lid with a hatch, and the spout. Drawn over the train, like the trees.
+function drawWaterTower(c, px, py) {
+  const s = CS, cx = px + s / 2, cy = py + s / 2;
+  ctx.save();
+  // shadow to the bottom-right
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(cx + s * 0.12, cy + s * 0.14, s * 0.36, s * 0.3, 0, 0, 7); ctx.fill();
+  // legs (dark posts at the corners, peeking out under the tank)
+  ctx.fillStyle = '#4a3520';
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.fillRect(cx + dx * s * 0.3 - s * 0.04, cy + dy * s * 0.3 - s * 0.04, s * 0.08, s * 0.08);
+  // tank: wooden staves
+  const R = s * 0.33;
+  const wood = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R);
+  wood.addColorStop(0, '#c98b4e'); wood.addColorStop(1, '#7a4a22');
+  ctx.fillStyle = wood; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,35,15,.45)'; ctx.lineWidth = 1;
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 0.78, cy + Math.sin(a) * R * 0.78); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke();
+  }
+  // iron band round the rim
+  ctx.strokeStyle = '#3d3d3d'; ctx.lineWidth = Math.max(2, s * 0.03);
+  ctx.beginPath(); ctx.arc(cx, cy, R - s * 0.015, 0, 7); ctx.stroke();
+  // lid: a low cone, lighter at the top-left
+  const lid = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, 0, cx, cy, R * 0.78);
+  lid.addColorStop(0, '#8fa3ad'); lid.addColorStop(1, '#4d5f69');
+  ctx.fillStyle = lid; ctx.beginPath(); ctx.arc(cx, cy, R * 0.76, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2 + 0.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); ctx.stroke();
+  }
+  // spout: a pipe sticking out to the right with a drip
+  ctx.strokeStyle = '#2c3e50'; ctx.lineWidth = Math.max(3, s * 0.06); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx + R * 0.7, cy + R * 0.2); ctx.lineTo(cx + R * 1.3, cy + R * 0.2); ctx.stroke();
+  // a blue drop on the lid: this is where the water is
+  const r = s * 0.07, dy = cy + r * 0.3;
+  ctx.fillStyle = '#3498db'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, s * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(cx, dy - r * 1.75);
+  ctx.bezierCurveTo(cx + r * 0.45, dy - r * 1.05, cx + r, dy - r * 0.55, cx + r, dy);
+  ctx.arc(cx, dy, r, 0, Math.PI);
+  ctx.bezierCurveTo(cx - r, dy - r * 0.55, cx - r * 0.45, dy - r * 1.05, cx, dy - r * 1.75);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
 function drawWeightBadgeAt(badgePose) {
   const s = CS;
   const pop = 1 + Math.max(0, 0.35 - (time - badgePulse)) * 1.6;
@@ -2861,11 +2984,21 @@ function drawSwitch(c, px, py) {
   }
   const state = switchState(sw.k);
   const active = state ? sw.b : sw.a, idle = state ? sw.a : sw.b;
-  blitTrack([[sw.stem, idle]], 'dim', px, py);
+  // the other branch: real track, faded (the grey 'dim' style vanished on Storstaden's paving)
+  ctx.save(); ctx.globalAlpha = 0.65; blitTrack([[sw.stem, idle]], 'fixed', px, py); ctx.restore();
   blitTrack([[sw.stem, active]], 'fixed', px, py);
   // Yellow arrow on the active branch: where the train goes next time it comes from the stem
   const e = edgePoint(c.x, c.y, active);
   drawArrow(e.x * s - DX[active] * s * 0.2, e.y * s - DY[active] * s * 0.2, Math.atan2(DY[active], DX[active]), '#f1c40f', '#7d6608');
+  if (sw.lever) {
+    // A box in the lever's colour beside the stem: this switch is set by that lever
+    const side = (sw.stem + 1) % 4 === sw.a || (sw.stem + 1) % 4 === sw.b ? (sw.stem + 3) % 4 : (sw.stem + 1) % 4;
+    const bx = px + s / 2 + DX[sw.stem] * s * 0.22 + DX[side] * s * 0.36, by = py + s / 2 + DY[sw.stem] * s * 0.22 + DY[side] * s * 0.36;
+    const w = s * 0.18;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(bx - w / 2 + s * 0.03, by - w / 2 + s * 0.04, w, w);
+    ctx.fillStyle = sw.color; ctx.fillRect(bx - w / 2, by - w / 2, w, w);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, s * 0.02); ctx.strokeRect(bx - w / 2, by - w / 2, w, w);
+  }
 }
 
 // ----- Tunnels -----
@@ -3652,9 +3785,11 @@ function draw() {
   for (const c of cells) {
     if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
     if (c.terrain === 'tree') drawTreeTop(c, c.x * s, c.y * s);
+    if (c.terrain === 'tower') drawWaterTower(c, c.x * s, c.y * s);
   }
   if (mode !== 'edit') drawAmbient();
   drawWeightBadge();
+  drawWaterBadges();
   // Crash marker
   if (run && run.ended && run.trains.some((tr) => tr.crash)) drawCrashStar(run.at.x * s, run.at.y * s, run.endT);
   // Particles

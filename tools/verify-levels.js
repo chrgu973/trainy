@@ -6,6 +6,8 @@
 // a gate (G) is closed until the train has passed its lever (K), then it stays open,
 // high ground (`high`) is reached only by ramps (R); a train heavier than CLIMB_MAX cannot go up
 // a ramp (going down is always fine), and crossing any other edge between high and low crashes.
+// `water: n` in a train: every cell it drives onto uses one unit; on a cell next to a water
+// tower (V) it fills up to n; with no water left it stops.
 // `train2` adds a blue train from a to b, `train3` a green one from d to e; all leave at once and
 // must not touch (solveMulti).
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
@@ -105,10 +107,15 @@ function setup(L, inv) {
   // Switches: cell index -> { k, stem, a, b }
   const switches = new Map();
   (L.switches || []).forEach((s, k) => {
-    switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b] });
+    switches.set(s.at[1] * W + s.at[0], { k, stem: DIRS[s.stem], a: DIRS[s.a], b: DIRS[s.b], lever: !!s.lever });
   });
-  // Gates and levers: cell index -> { k, ns }
+  // Gates and levers: cell index -> { k, ns } (gate levers) or { sk, ns } (switch levers)
   const gates = new Map(), levers = new Map();
+  (L.switches || []).forEach((s, k) => {
+    if (!s.lever) return;
+    if (!['NS', 'EW'].includes(s.leverAxis) || L.map[s.lever[1]][s.lever[0]] !== 'K') throw new Error(`${L.name}: bad switch lever ${JSON.stringify(s)}`);
+    levers.set(s.lever[1] * W + s.lever[0], { sk: k, ns: s.leverAxis === 'NS' });
+  });
   (L.gates || []).forEach((g, k) => {
     for (const [at, axis, ch, map] of [[g.at, g.axis, 'G', gates], [g.lever, g.leverAxis, 'K', levers]]) {
       if (!['NS', 'EW'].includes(axis) || L.map[at[1]][at[0]] !== ch) throw new Error(`${L.name}: bad gate config ${JSON.stringify(g)}`);
@@ -184,24 +191,33 @@ function setup(L, inv) {
   const sd = DIRS[L.start], gs = DIRS[L.goal];
   // All trains: the red one (A to B), with train2 the blue one (a to b), with train3 the green one (d to e)
   // delay: n = the train leaves its station n time units after the start
-  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver, speed: train.fast ? FAST : 1, delay: train.delay || 0 }];
+  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver, speed: train.fast ? FAST : 1, delay: train.delay || 0, water: train.water || 0 }];
   [[L.train2, 'a', 'b'], [L.train3, 'd', 'e']].forEach(([def, sc, gc], k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     if (k === 0 && swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
-      trains.push({ start: goal, goal: start, sd: gs, gs: sd, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
+      trains.push({ start: goal, goal: start, sd: gs, gs: sd, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0, water: t2.water || 0 });
       return;
     }
     if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train${k + 2} needs start and goal sides`);
     if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train${k + 2} load or deliver`);
-    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
+    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0, water: t2.water || 0 });
   });
-  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed, herd };
+  // Cells next to a water tower (V): a train driving onto one fills up
+  const nearTower = new Set();
+  cells.forEach((c, i) => {
+    if (c.ch !== 'V') return;
+    const x = i % W, y = Math.floor(i / W);
+    for (let d = 0; d < 4; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx >= 0 && ny >= 0 && nx < W && ny < H) nearTower.add(ny * W + nx); }
+  });
+  return { nearTower, H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed, herd };
 }
 
 function solve(L, inv, nodeLimit = 3e7) {
   if (L.train2 || L.herd) return solveMulti(L, inv, nodeLimit);
-  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed } = setup(L, inv);
+  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed, nearTower } = setup(L, inv);
+  const WMAX = L._noWater ? 0 : train.water || 0;
+  let water = WMAX;
   let open = 0; // bit k set = gate k is open
   let load = train.load;
   const weight = () => 1 + train.wagons + load;
@@ -218,6 +234,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
     const i = ny * W + nx, c = cells[i];
     if (edgeH(y * W + x, dir) !== edgeH(i, entry)) return; // off a cliff or into one
+    if (WMAX && water <= 0) return; // out of water
     if (c.ch === 'B') {
       if (entry !== gs) return;
       if (load < deliver) return; // must arrive with enough crates
@@ -234,9 +251,12 @@ function solve(L, inv, nodeLimit = 3e7) {
     }
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 - nFixed > rem + 2) return;
-    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open;
+    const newW = WMAX ? (nearTower.has(i) ? WMAX : water - 1) : 0;
+    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open + ':' + newW;
     if (seen.has(key)) return;
     seen.add(key);
+    const prevW = water;
+    water = newW;
     const withCoin = (c.ch === 'c' && !got.has(i)) ? new Set([...got, i]) : got;
     try {
       if (c.ch === 'O') {
@@ -251,9 +271,9 @@ function solve(L, inv, nodeLimit = 3e7) {
         if (entry === s.stem) {
           const bit = 1 << s.k;
           const ex = (swState & bit) ? s.b : s.a;
-          swState ^= bit;
+          if (!s.lever) swState ^= bit;
           rec(nx, ny, ex, got, used, seen);
-          swState ^= bit;
+          if (!s.lever) swState ^= bit;
         } else if (entry === s.a || entry === s.b) {
           rec(nx, ny, s.stem, got, used, seen);
         }
@@ -268,6 +288,11 @@ function solve(L, inv, nodeLimit = 3e7) {
       if (c.ch === 'K') {
         const g = levers.get(i);
         if ((entry % 2 === 0) !== g.ns) return;
+        if (g.sk !== undefined) { // switch lever: flips its switch each time (not with _noLever)
+          const bit = L._noLever ? 0 : 1 << g.sk;
+          swState ^= bit; rec(nx, ny, (entry + 2) % 4, got, used, seen); swState ^= bit;
+          return;
+        }
         const before = open;
         open |= 1 << g.k;
         rec(nx, ny, (entry + 2) % 4, got, used, seen);
@@ -331,6 +356,7 @@ function solve(L, inv, nodeLimit = 3e7) {
       }
     } finally {
       seen.delete(key);
+      water = prevW;
     }
   }
   rec(start[0], start[1], sd, new Set(), 0, new Set());
@@ -410,7 +436,8 @@ function herdCars(h, t) {
 }
 
 function solveMulti(L, inv, nodeLimit) {
-  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed, herd } = setup(L, inv);
+  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed, herd, nearTower } = setup(L, inv);
+  if (L._noWater) trains.forEach((td) => { td.water = 0; });
   const noCollide = !!L._noCollide;
   const goalOf = new Map(trains.map((td, k) => [td.goal[1] * W + td.goal[0], k])); // goal cell -> train
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null, gaps: [] };
@@ -422,7 +449,7 @@ function solveMulti(L, inv, nodeLimit) {
   const pswKey = () => pswList.map((p) => p.st).join('');
   const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: td.delay + 0.5 / td.speed,
     segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [td.delay], cum: [0, 0.5],
-    sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
+    sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set(), water: td.water }));
   // Exhaustive search only (not the random blind runs, so blind steps stay comparable with the
   // other levels): a lower bound on the new pieces each train still needs. A 0-1 breadth-first
   // search from its goal over the board, ignoring directions: a free cell costs one piece (water
@@ -532,6 +559,7 @@ function solveMulti(L, inv, nodeLimit) {
       tr.x = save.x; tr.y = save.y; tr.dir = save.dir;
       pop(tr, segsIn.length, save.t);
     };
+    if (td.water && tr.water <= 0) return; // out of water
     if (goalOf.has(i)) {
       if (goalOf.get(i) !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
       const t0 = tr.t;
@@ -563,9 +591,12 @@ function solveMulti(L, inv, nodeLimit) {
         if (dist[o.i][j] > rem) return;
       }
     }
-    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open;
+    const newW = td.water ? (nearTower.has(i) ? td.water : tr.water - 1) : 0;
+    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open + ':' + newW;
     if (tr.seen.has(key)) return;
     tr.seen.add(key);
+    const prevW = tr.water;
+    tr.water = newW;
     const coinNew = cell.ch === 'c' && !got.has(i);
     if (coinNew) got.add(i);
     const straight = { x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal' };
@@ -582,9 +613,9 @@ function solveMulti(L, inv, nodeLimit) {
         if (entry === s.stem) {
           const bit = 1 << s.k;
           const ex = (sw & bit) ? s.b : s.a;
-          sw ^= bit;
+          if (!s.lever) sw ^= bit;
           go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
-          sw ^= bit;
+          if (!s.lever) sw ^= bit;
         } else if (entry === s.a || entry === s.b) {
           go([{ x: nx, y: ny, from: entry, to: s.stem, kind: 'normal' }], nx, ny, s.stem);
         }
@@ -599,6 +630,11 @@ function solveMulti(L, inv, nodeLimit) {
       if (cell.ch === 'K') {
         const g = levers.get(i);
         if ((entry % 2 === 0) !== g.ns) return;
+        if (g.sk !== undefined) {
+          const bit = L._noLever ? 0 : 1 << g.sk;
+          sw ^= bit; go([straight], nx, ny, opp(entry)); sw ^= bit;
+          return;
+        }
         const before = open;
         open |= 1 << g.k;
         go([straight], nx, ny, opp(entry));
@@ -661,6 +697,7 @@ function solveMulti(L, inv, nodeLimit) {
       }
     } finally {
       tr.seen.delete(key);
+      tr.water = prevW;
       if (coinNew) got.delete(i);
     }
   }
@@ -691,7 +728,9 @@ LEVELS.forEach((L, k) => {
   let extra = '';
   if (L.tunnels || L.switches || process.argv[5] === 'nocross') {
     // Diagnostics: how many coins without the special elements / without crossings?
-    const plain = { ...L, map: L.map.map((r) => r.replace(/[OY]/g, '#')), tunnels: undefined, switches: undefined };
+    const swLever = (x, y) => (L.switches || []).find((s) => s.lever && s.lever[0] === x && s.lever[1] === y);
+    const plain = { ...L, map: L.map.map((r, y) => [...r.replace(/[OY]/g, '#')].map((ch, x) => (swLever(x, y) ? (swLever(x, y).leverAxis === 'NS' ? '|' : '-') : ch)).join('')),
+      tunnels: undefined, switches: undefined };
     const r2 = solve(plain, { ...L.inv, straight: L.inv.straight + 4, curve: L.inv.curve + 4 }, 5e6);
     extra += ` | without tunnels/switches: ${r2.anyMin === null ? 'unsolvable' : r2.maxCoins + ' coins'}`;
     const r3 = solve(L, { ...L.inv, cross: 0, straight: L.inv.straight + 2, curve: L.inv.curve + 2 }, 5e6);
@@ -701,6 +740,7 @@ LEVELS.forEach((L, k) => {
     // Diagnostics: do the gates matter? Gates and levers become plain track (always open).
     const free = { ...L, gates: undefined, map: L.map.map((row, y) => [...row].map((ch, x) => {
       if (ch !== 'G' && ch !== 'K') return ch;
+      if (ch === 'K' && !L.gates.some((q) => q.lever[0] === x && q.lever[1] === y)) return ch;
       const g = L.gates.find((q) => (q.at[0] === x && q.at[1] === y) || (q.lever[0] === x && q.lever[1] === y));
       const axis = g.at[0] === x && g.at[1] === y ? g.axis : g.leverAxis;
       return axis === 'NS' ? '|' : '-';
@@ -752,6 +792,16 @@ LEVELS.forEach((L, k) => {
     // Diagnostics: do the zebras matter? Without them (the trail is plain grass):
     const r11 = solve({ ...L, herd: undefined, map: L.map.map((row) => row.replace(/[zZ]/g, '.')) }, L.inv, 5e6);
     extra += ` | solutions ${r.solutions} | no zebras: ${r11.anyMin === null ? 'unsolvable' : r11.maxCoins + ' coins, ' + r11.solutions + ' solutions'}`;
+  }
+  if ([L.train, L.train2, L.train3].some((t) => t && t.water)) {
+    // Diagnostics: does the water matter? Unlimited water:
+    const r14 = solve({ ...L, _noWater: true }, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions} | no water limit: ${r14.anyMin === null ? 'unsolvable' : r14.maxCoins + ' coins, ' + r14.solutions + ' solutions'}`;
+  }
+  if ((L.switches || []).some((s) => s.lever)) {
+    // Diagnostics: are the switch levers needed? Passing a lever does nothing:
+    const r13 = solve({ ...L, _noLever: true }, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions} | levers do nothing: ${r13.anyMin === null ? 'unsolvable' : r13.maxCoins + ' coins, ' + r13.solutions + ' solutions'}`;
   }
   if ([L.train, L.train2, L.train3].some((t) => t && t.delay)) {
     // Diagnostics: does the late departure matter? Every train leaves at once:

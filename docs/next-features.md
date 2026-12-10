@@ -277,6 +277,40 @@ of the puzzle, not all of it.
   most fun part, so timing against the herd is worth more than the herd alone.
 - Later: a volcano world with lava (the user asked); lava flows could use the same rhythm.
 
+## Switch levers (2026-12-10)
+- A fixed switch can have a lever (`lever: [x, y], leverAxis` in its `switches` entry, a K cell).
+  Such a switch does not change by itself: it stays on `a` and flips every time a train passes
+  the lever (also twice = back again). The lever and a small box at the switch share a colour.
+  Game, verifier and human tester agree; the verifier reports "levers do nothing".
+- The other branch of every switch is now drawn as faded real track (the grey "dim" style was
+  invisible on Storstaden's paving).
+- Test levels, fourth round (2026-12-10), all **dropped** by the user: Spaken, Ställverket,
+  Torget, Kvarteret, Växelvakten (scores 3.3–6.3, Storstaden look). All too easy: "the switch
+  doesn't do much when it is next to the end station". They were random boards with the
+  switch right in front of the goal (only branch b led in), so the only question was when to
+  pass the lever. The lever stays in the game and verifier, unused. If it comes back: two
+  trains, where one train's lever sets the other train's route, away from the goals.
+
+## Water towers (2026-12-10)
+- `water: n` in train, train2 or train3: every cell the train drives onto (a station, a
+  tunnel = one cell) uses one unit; a cell next to a water tower (V, an obstacle) fills it up
+  to n again. With no water left the train stops ("Slut på vatten!", a soft failure). A drop
+  above the locomotive shows what is left (red at 2 or less); cells next to a tower have a
+  dashed blue frame. Game and verifier agree step by step; the verifier reports "no water
+  limit"; the human tester skips water levels.
+- Test levels, fifth round (Öknen look, in `js/testlevels.js`, all verified and won in the
+  browser, waiting for ratings): Vattentornet (4.44, 14 pieces, water 8), Oasen (5.41, 18,
+  water 8), Torkan (5.88, 19, water 6), Tre torn (6.19, 21, water 7), Hettan (5.97, 22,
+  water 7). Random 9×7 boards with 1–3 towers, kept when the water cut the solutions from
+  63–318 to 1–3.
+- Ratings: Vattentornet 1.5, Oasen 1.5 (dropped, too like Vattentornet), Torkan 3, Tre torn
+  3.5, Hettan 2 ("because I got the hang of it"). "I liked them all." Open question from the
+  user: do children understand water, or should it be coal? Decided: keep water.
+- Kept Vattentornet, Torkan, Hettan and Tre torn (in that order, by score); they now open
+  Öknen as levels 40–43 (`WORLDS` starts Öknen at `vattentornet`), before the two-train
+  levels. Next test: a child playing Vattentornet without help (do they see that the train
+  fills up *next to* the tower, and that the drop counts cells?).
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)
