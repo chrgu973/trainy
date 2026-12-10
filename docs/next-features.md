@@ -311,6 +311,37 @@ of the puzzle, not all of it.
   levels. Next test: a child playing Vattentornet without help (do they see that the train
   fills up *next to* the tower, and that the drop counts cells?).
 
+## Achievements (2026-12-10)
+"🏅 Utmärkelser" on the level screen; a toast when one is earned. Saved in `save.ach`
+(key -> true) and `save.stats.crashes`; old saves get the star-based ones silently on load.
+Not in the test environment. The list (`achievementList()` in js/game.js, 14 in all):
+- Första resan (first level won), one per world (every level of the world won), Tågmästaren
+  (every level won).
+- Blixtsnabb: a level with at least 15 pieces won within 2 minutes of opening it.
+- Rakt på (on sight): a level with at least 10 pieces won with all coins on the first run,
+  without removing a piece (Rensa allt counts; turning a placed piece does not).
+- Krockkungen: 100 crashes (hard crashes only, not running out of water or stalling on a
+  hill; own levels count). Progress shown on the card.
+- Plask!: a bridge collapses under a heavy train. Upphunnen: an express's locomotive runs into
+  a slower train going the same way (`caughtUp()`; a side-on crash at a junction does not count).
+Time and on-sight are tracked only while the level is open (`attempt`), nothing extra saved.
+
+## Vinterfjället, more levels (2026-12-10)
+- Test round six (in `js/testlevels.js`, all verified and won in the browser, waiting for
+  ratings): Snöbacken (7.55, 19 pieces), Tre toppar (7.79, 22, three plateaus), Fjällstationen
+  (8.70, 22), Toppturen (9.06, 23). All harder than the three winter levels (3.95–7.43).
+  Random boards with 2–3 plateaus, two ramps each (a plateau with one ramp is a dead end: the
+  train cannot turn round), a train of weight 4 or 5 and load stations matched to it (weight 5
+  gets an unload, weight 4 a load); coins tried several times per solvable base board. Unused
+  load stations whose track would lead off the map or into an obstacle were turned.
+- Ratings: Snöbacken dropped (a ramp led to a dead end, so the bottom plateau was unusable),
+  Tre toppar 2 (kept as level 39, before Bergsfrakt, after the user's edit: one load station
+  removed, the other turned; same single solution), Fjällstationen and Toppturen 1.5 (dropped).
+  Bergsfrakt is still the best winter level; random hill boards are too easy to read.
+- Two trains on hills: not found yet. Random blue stations added to these boards were almost
+  always unsolvable or too big to search (even with crossings allowed, which they need when
+  the routes cross). Next: design one by hand around the blue train's route.
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)

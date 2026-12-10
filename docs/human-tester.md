@@ -287,3 +287,15 @@ No player statistics or telemetry.
 | Torkan (test) | 5.88 | **3** | water 6, "a little bit harder" |
 | Tre torn (test) | 6.19 | **3.5** | three towers, four coins; the best of the round |
 | Hettan (test) | 5.97 | 2 | played last, after "getting the hang of it" |
+
+### Vinterfjället, second round (2026-12-10): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Snöbacken (test) | 7.55 | dropped | the bottom plateau could not be used: its second ramp led to a dead end |
+| Tre toppar (39) | 7.79 | 2 | kept after the player's own edit: one load station removed, one turned (same single solution, score 7.86) |
+| Fjällstationen (test) | 8.70 | 1.5 | dropped, easy |
+| Toppturen (test) | 9.06 | 1.5 | dropped, easy |
+
+The measure overrates these random hill boards badly (8.7–9.1 rated 1.5): unused ramps and
+load stations count as decoys and blind steps, but the player sees at once which plateaus
+matter. Bergsfrakt (7.43, rated 3) is still the best winter level.

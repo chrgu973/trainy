@@ -121,7 +121,7 @@ const LEGACY_ORDER = ['forsta-resan', 'runt-hornet', 'slalom', 'over-bron', 'far
   'korsvaxeln', 'tunnelslingan', 'expertexpressen', 'stalbron', 'smala-stallet', 'avlastning', 'lastplatsen',
   'leverans', 'tung-leverans', 'byte', 'tunnelfrakt', 'vaxelfrakt', 'godsexpressen'];
 
-const newSave = (sound = true) => ({ stars: {}, coins: {}, open: [], sound, spent: 0 });
+const newSave = (sound = true) => ({ stars: {}, coins: {}, open: [], sound, spent: 0, ach: {}, stats: {} });
 // Saves from before the shop have stars but no coins: every level has 2 coins and stars = 1 + coins.
 function coinsFromStars(stars) {
   const coins = {};
@@ -142,6 +142,7 @@ function loadSave() {
     }
     if (s && s.stars && typeof s.stars === 'object') {
       const m = { ...newSave(), ...s };
+      m.ach = m.ach || {}; m.stats = m.stats || {};
       if (!s.coins) m.coins = coinsFromStars(m.stars);
       // The old shop is gone: coins spent there are given back, bought items dropped
       m.spent = 0; delete m.owned; delete m.equipped;
@@ -392,6 +393,7 @@ let custom = null;
 function loadLevel(i) {
   custom = null;
   levelIndex = i;
+  attempt = { t0: performance.now(), runs: 0, removed: false };
   openLevel(LEVELS[i], `${TEST_MODE ? 'Test' : 'Bana'} ${i + 1}: ${LEVELS[i].name}`, LEVELS[i].tip);
 }
 
@@ -580,6 +582,8 @@ function showScreen(which) {
   $('gameScreen').classList.toggle('hidden', which !== 'game');
   $('levelScreen').classList.toggle('hidden', which !== 'levels');
   $('mineScreen').classList.toggle('hidden', which !== 'mine');
+  $('achScreen').classList.toggle('hidden', which !== 'ach');
+  if (which === 'ach') { buildAchievements(); $('levelTitle').textContent = ''; }
   if (which !== 'game') { custom = null; if (mode === 'edit') mode = 'build'; document.body.dataset.world = ''; }
   // The editor has its own panel in place of the piece panel
   $('panel').classList.toggle('hidden', mode === 'edit');
@@ -670,6 +674,113 @@ function levelWorld(i) {
   return w;
 }
 
+// ---------- Achievements ----------
+// Saved in save.ach (key -> true) and save.stats (counters). Time and "on sight" are tracked
+// only while a level is open (attempt). Own levels count for the crash ones, not for the rest.
+const FAST_PIECES = 15, FAST_SECONDS = 120;   // Blixtsnabb: a level with at least 15 pieces in 2 minutes
+const ONSIGHT_PIECES = 10;                    // Rakt på: a level with at least 10 pieces
+const CRASH_GOAL = 100;
+let attempt = null; // { t0, runs, removed } for the level on screen
+function achievementList() {
+  const worlds = [{ key: 'summer', name: 'Sommarängen' }, ...WORLDS];
+  const icons = { summer: '🌻', autumn: '🍂', savanna: '🦒', winter: '⛄', desert: '🌵', moon: '🌙', city: '🏙️' };
+  return [
+    { key: 'first', icon: '🚂', name: 'Första resan', text: 'Klara din första bana.' },
+    ...worlds.map((w) => ({ key: 'world-' + w.key, icon: icons[w.key] || '🏅', name: w.name, text: `Klara alla banor i ${w.name}.`, world: w.key })),
+    { key: 'all', icon: '🏆', name: 'Tågmästaren', text: 'Klara alla banor i spelet.' },
+    { key: 'fast', icon: '⚡', name: 'Blixtsnabb', text: `Klara en bana med minst ${FAST_PIECES} bitar på under ${FAST_SECONDS / 60} minuter.` },
+    { key: 'onsight', icon: '🎯', name: 'Rakt på', text: `Klara en bana med minst ${ONSIGHT_PIECES} bitar med alla mynt på första försöket, utan att ta bort en enda bit.` },
+    { key: 'crash100', icon: '💥', name: 'Krockkungen', text: `Krascha ${CRASH_GOAL} gånger.`, count: () => save.stats.crashes || 0, goal: CRASH_GOAL },
+    { key: 'bridge', icon: '🌊', name: 'Plask!', text: 'Kör ett för tungt tåg ut på en bro.' },
+    { key: 'catchup', icon: '🚄', name: 'Upphunnen', text: 'Låt ett snabbtåg köra ikapp ett långsammare tåg och krocka.' },
+  ];
+}
+const worldOf = (i) => (levelWorld(i) || { key: 'summer' }).key;
+const worldDone = (key) => LEVELS.every((lv, i) => worldOf(i) !== key || starsFor(i) > 0);
+// Gives an achievement (once). Not in the test environment's levels.
+function award(key, silent = false) {
+  if (save.ach[key]) return;
+  save.ach[key] = true;
+  writeSave();
+  if (!silent) showToast(achievementList().find((a) => a.key === key));
+}
+// Achievements that follow from the stars (also for saves from before achievements)
+function checkProgress(silent = false) {
+  if (TEST_MODE) return;
+  if (LEVELS.some((lv, i) => starsFor(i) > 0)) award('first', silent);
+  for (const a of achievementList()) if (a.world && worldDone(a.world)) award(a.key, silent);
+  if (LEVELS.every((lv, i) => starsFor(i) > 0)) award('all', silent);
+}
+let toastTimer = null;
+const toastQueue = [];
+function showToast(a) {
+  if (!a) return;
+  toastQueue.push(a);
+  if (toastQueue.length === 1) nextToast();
+}
+function nextToast() {
+  const a = toastQueue[0];
+  if (!a) return;
+  const t = $('toast');
+  t.innerHTML = `<span class="ach-icon">${a.icon}</span><div><small>Ny utmärkelse!</small><b>${a.name}</b></div>`;
+  t.classList.remove('hidden');
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  Sound.coin();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.add('hidden'); toastQueue.shift(); setTimeout(nextToast, 250); }, 3200);
+}
+// Called when a run ends (official and own levels)
+function runAchievements(r) {
+  if (TEST_MODE) return;
+  if (r.result === 'crash' && !r.soft) {
+    save.stats.crashes = (save.stats.crashes || 0) + 1;
+    writeSave();
+    if (save.stats.crashes >= CRASH_GOAL) award('crash100');
+  }
+  if (r.reason === 'bridge') award('bridge');
+  if (r.reason === 'collide' && caughtUp(r)) award('catchup');
+  if (custom || !attempt) return;
+  attempt.runs++;
+  if (r.result !== 'win') return;
+  checkProgress();
+  const pieces = Object.values(L.inv).reduce((n, k) => n + k, 0);
+  const secs = (performance.now() - attempt.t0) / 1000;
+  if (pieces >= FAST_PIECES && secs < FAST_SECONDS) award('fast');
+  if (pieces >= ONSIGHT_PIECES && attempt.runs === 1 && !attempt.removed && r.coinsTaken.size >= levelCoins(L)) award('onsight');
+}
+// A rear-end crash: an express's locomotive runs into a slower train going the same way
+function caughtUp(r) {
+  const t = r.tEnd, P = r.trains;
+  for (let f = 0; f < P.length; f++) for (let s = 0; s < P.length; s++) {
+    if (f === s || trainDefs[f].speed <= trainDefs[s].speed) continue;
+    const df = distAt(P[f], t), loco = posAt(P[f], df), back = posAt(P[f], df - 0.15);
+    const hx = loco.x - back.x, hy = loco.y - back.y;
+    const ds = distAt(P[s], t);
+    for (let k = 0; k <= P[s].wagons; k++) {
+      const car = posAt(P[s], ds - CAR_GAP * k), behind = posAt(P[s], ds - CAR_GAP * k - 0.15);
+      if (Math.hypot(car.x - loco.x, car.y - loco.y) > COLLIDE_DIST * 1.1) continue;
+      const sx = car.x - behind.x, sy = car.y - behind.y;
+      const dot = (hx * sx + hy * sy) / ((Math.hypot(hx, hy) * Math.hypot(sx, sy)) || 1);
+      if (dot > 0.5) return true;
+    }
+  }
+  return false;
+}
+function buildAchievements() {
+  const list = achievementList();
+  const got = list.filter((a) => save.ach[a.key]).length;
+  $('achCount').textContent = `${got} / ${list.length}`;
+  const box = $('achList');
+  box.innerHTML = '';
+  for (const a of list) {
+    const d = document.createElement('div');
+    d.className = 'ach-card ' + (save.ach[a.key] ? 'got' : 'locked');
+    const prog = a.goal && !save.ach[a.key] ? `<div class="ach-progress">${Math.min(a.count(), a.goal)} / ${a.goal}</div>` : '';
+    d.innerHTML = `<div class="ach-icon">${a.icon}</div><div><div class="ach-name">${a.name}</div><div class="ach-text">${a.text}</div>${prog}</div>`;
+    box.appendChild(d);
+  }
+}
+
 function buildLevelGrid() {
   $('wallet').innerHTML = `${COIN} ${balance()} mynt`;
   const grid = $('levelGrid');
@@ -758,6 +869,7 @@ function removeAt(c) {
   const idx = c.y * cols + c.x;
   if (!placed.has(idx)) return false;
   placed.delete(idx);
+  if (attempt) attempt.removed = true;
   Sound.remove();
   updateUI();
   return true;
@@ -854,7 +966,7 @@ window.addEventListener('keydown', (ev) => {
 window.addEventListener('resize', resize);
 
 $('btnRun').addEventListener('click', () => { Sound.init(); toggleRun(); });
-$('btnClear').addEventListener('click', () => { if (mode === 'build') { placed.clear(); Sound.remove(); updateUI(); } });
+$('btnClear').addEventListener('click', () => { if (mode === 'build') { if (attempt && placed.size) attempt.removed = true; placed.clear(); Sound.remove(); updateUI(); } });
 $('btnLevels').addEventListener('click', () => {
   // From the editor or a test run: js/editor.js asks first if there are unsaved changes
   if (custom && (custom.kind === 'edit' || custom.kind === 'test')) { leaveEditor(); return; }
@@ -865,6 +977,10 @@ $('btnSound').addEventListener('click', () => {
   save.sound = !save.sound; writeSave();
   $('btnSound').textContent = save.sound ? '🔊' : '🔇';
 });
+$('btnAch').addEventListener('click', () => { Sound.init(); showScreen('ach'); });
+$('btnAchBack').addEventListener('click', () => showScreen('levels'));
+checkProgress(true); // saves from before achievements get what they have already earned
+
 $('btnReset').addEventListener('click', () => {
   showOverlay({
     icon: '⚠️', title: 'Börja om?', text: 'Alla stjärnor, mynt och upplåsta banor försvinner.',
@@ -1253,6 +1369,7 @@ function finishRun() {
   mode = 'result';
   updateUI();
   const r = run;
+  setTimeout(() => runAchievements(r), 0); // after the stars below are saved
   if (r.result === 'win' && custom) {
     customWin(r); // js/editor.js: player-made levels never pay coins
   } else if (r.result === 'win') {

@@ -192,6 +192,31 @@ button.new { background: #27ae60; color: #fff; box-shadow: 0 3px 0 #1e8449; }
   border: 2px solid #ccc; border-radius: 8px; user-select: text; -webkit-user-select: text;
 }
 
+/* Achievements */
+button.ach { background: #d4a017; color: #fff; box-shadow: 0 3px 0 #a67c00; }
+#achScreen { max-width: 960px; margin: 24px auto; padding: 0 12px; }
+.ach-count { font-size: 18px; font-weight: bold; color: #a67c00; min-width: 70px; text-align: right; }
+#achList { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 16px; }
+.ach-card { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 4px 0 #ccc; text-align: left; }
+.ach-card .ach-icon { font-size: 36px; line-height: 1; width: 44px; text-align: center; }
+.ach-card .ach-name { font-weight: bold; font-size: 17px; }
+.ach-card .ach-text { font-size: 14px; color: #666; }
+.ach-card .ach-progress { font-size: 13px; color: #a67c00; font-weight: bold; margin-top: 2px; }
+.ach-card.locked { background: #f1f1f1; box-shadow: 0 4px 0 #d6d6d6; }
+.ach-card.locked .ach-icon { filter: grayscale(1); opacity: .35; }
+.ach-card.locked .ach-name { color: #888; }
+.ach-card.got { box-shadow: 0 4px 0 #e0b84a; border: 2px solid #f4d03f; }
+#toast {
+  position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 60;
+  background: #fff8dc; border: 3px solid #f4d03f; border-radius: 16px; padding: 10px 18px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.25); display: flex; align-items: center; gap: 12px;
+  font-size: 17px; animation: toastIn .4s ease-out;
+}
+#toast.hidden { display: none; }
+#toast .ach-icon { font-size: 34px; }
+#toast small { display: block; color: #7d6608; font-size: 13px; }
+@keyframes toastIn { from { transform: translate(-50%, -30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+
 /* Level select */
 #levelScreen { max-width: 960px; margin: 30px auto; text-align: center; }
 #levelGrid {

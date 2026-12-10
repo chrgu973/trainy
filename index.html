@@ -87,6 +87,7 @@
     <div class="wallet-row">
       <span id="wallet" class="wallet"></span>
       <button id="btnMine" class="small mine">🛠️ Mina banor</button>
+      <button id="btnAch" class="small ach">🏅 Utmärkelser</button>
     </div>
     <div id="levelGrid"></div>
     <button id="btnReset" class="small subtle">Börja om från början</button>
@@ -102,6 +103,17 @@
     <p id="myEmpty" class="my-empty">Du har inga egna banor än. Tryck på <b>➕ Ny bana</b> för att börja.</p>
     <div id="myLevelList"></div>
   </section>
+
+  <section id="achScreen" class="hidden">
+    <div class="shop-head">
+      <button id="btnAchBack" class="small">← Banor</button>
+      <h2>Utmärkelser</h2>
+      <span id="achCount" class="ach-count"></span>
+    </div>
+    <div id="achList"></div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
 
   <div id="overlay" class="hidden">
     <div class="card">
