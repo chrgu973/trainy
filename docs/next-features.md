@@ -256,6 +256,27 @@ timing) "wasn't that nice". The swap feature stays in the game and verifier, unu
 Next time: open boards with real route choices, few buildings, and the swap as one part
 of the puzzle, not all of it.
 
+## Zebras and late departure (2026-12-10)
+- **Zebra herd** (`herd: { dir, len, speed }`, trail cells `z`, start `Z`): the "circle line"
+  idea from the list, drawn as zebras on Savannen. The herd walks round a closed trail for
+  ever (one cell per time unit by default); the player can build track across or along the
+  trail; a train that touches a zebra crashes ("Akta zebrorna!"). The game and the verifier
+  use the same geometric check as between trains (COLLIDE_DIST). The ambient zebras are
+  off on herd levels. The verifier runs herd levels through solveMulti (even with one
+  train) and reports "no zebras" (solutions without the herd). The human tester skips herd
+  levels; tools/difficulty.js counts decoys as for two trains.
+- **Late departure** (`delay: n` in train, train2 or train3): the train waits n time units
+  in its station; a clock on the station counts down; it whistles when it leaves. The
+  verifier reports "no late departure".
+- Test levels, third round (rated 2026-12-10): kept Zebrastigen (2), Sen avgång (2.5) and
+  Klockan (3), now Savannen 29–31 between Tung leverans and Godsexpressen. Dropped Flocken
+  ("didn't do much") and Långa stigen (only two ways into the goal station, matched by the
+  two coin choices: two options, one obvious). Found by a random board search (9×7, one
+  rectangular trail, a few trees/rocks and coins) that kept boards with 1–3 solutions where
+  the zebras rule out most routes. Next: harder zebra levels; the clock (delay) was the
+  most fun part, so timing against the herd is worth more than the herd alone.
+- Later: a volcano world with lava (the user asked); lava flows could use the same rhythm.
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)

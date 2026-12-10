@@ -492,6 +492,7 @@ if (require.main === module) {
   LEVELS.forEach((L, k) => {
     if (ONLY && !ONLY.includes(k + 1)) return;
     if (L.train2) { console.log(`${k + 1}. ${L.name}: two trains, not rated (the human tester drives one train)`); return; }
+    if (L.herd) { console.log(`${k + 1}. ${L.name}: zebra herd, not rated (the human tester has no timing)`); return; }
     const r = rate(L);
     if (r.error) { console.log(`${k + 1}. ${L.name}: ${r.error}`); return; }
     const h = r.human;

@@ -364,6 +364,9 @@ let deliver = 0;           // crates the train must bring to the goal
 // have one; a second (blue) train runs from 'a' to 'b' and a third (green) from 'd' to 'e'.
 // All of them leave at once.
 let trainDefs = [];
+// Zebra herd (`herd: { dir, len, speed }`): zebras walk round a closed trail of z cells (starting
+// at Z) for ever; a train that touches one crashes. Track can be built across the trail.
+let herd = null;           // { segs, cum, lap, d0, v, len } or null
 const TRAIN_NAMES = ['röda', 'blå', 'gröna'];
 const TRAIN_LOOKS = [
   { loco: ['#ff8a75', '#d63c2a', '#6e1a12', '#7b241c'], wagon: 'red', roof: ['#f08a7a', '#c0392b', '#8e2a1f'], arrow: '#e74c3c' },
@@ -424,6 +427,7 @@ function parseLevel(def, seedBase = 0) {
       else if (ch === 'T') c.terrain = 'tree';
       else if (ch === '~') c.terrain = 'water';
       else if (ch === 'c') c.coin = true;
+      else if (ch === 'z' || ch === 'Z') { c.trail = true; c.herdStart = ch === 'Z'; }
       // swap (train2.swap): only A and B; the blue train starts at B and goes to A, so each
       // station is one train's start and the other train's goal (goalFor)
       else if (ch === 'A') { c.station = 'start'; c.trainNo = 0; startCell = c; if (L.train2 && L.train2.swap) c.goalFor = 1; }
@@ -476,18 +480,20 @@ function parseLevel(def, seedBase = 0) {
   startDir = DIR[L.start];
   goalSide = DIR[L.goal];
   trainDefs = [];
-  if (startCell) trainDefs.push({ start: startCell, dir: startDir, goal: goalCell, side: goalSide, ...train, deliver, speed: train.fast ? FAST : 1 });
+  // delay: n = the train leaves its station n time units after Kör
+  if (startCell) trainDefs.push({ start: startCell, dir: startDir, goal: goalCell, side: goalSide, ...train, deliver, speed: train.fast ? FAST : 1, delay: train.delay || 0 });
   [L.train2, L.train3].forEach((def, k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     if (k === 0 && t2.swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
-      trainDefs.push({ start: goalCell, goal: startCell, dir: goalSide, side: startDir, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+      trainDefs.push({ start: goalCell, goal: startCell, dir: goalSide, side: startDir, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
       return;
     }
     trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === k + 1),
       goal: cells.find((c) => c.station === 'goal' && c.trainNo === k + 1),
-      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+      dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
   });
+  herd = buildHerd();
   // Weight matters when there are bridges or ramps and either the load can change or a
   // train is too heavy for one of them.
   const limits = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0).map((t) => BRIDGE_MAX[t]);
@@ -975,7 +981,7 @@ function simulate() {
   const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0 };
   const pswKey = () => Object.keys(sh.psw).sort().map((k) => k + sh.psw[k]).join();
   const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load,
-    t: 0.5 / td.speed, times: [0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
+    t: (td.delay || 0) + 0.5 / td.speed, times: [td.delay || 0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
   // Endless loop: the whole state comes back (where every train is, how far apart in time, the
   // switches, the gates). Then the trains go round once more so the child sees it, and stop.
   const seen = new Map();
@@ -1010,6 +1016,10 @@ function simulate() {
     const hit = findCollision(plans, tEnd);
     if (hit) { out = { result: 'crash', reason: 'collide', at: hit.at, who: -1 }; tEnd = hit.t; }
   }
+  if (herd) {
+    const hit = findHerdHit(plans, tEnd);
+    if (hit) { out = { result: 'crash', reason: 'herd', at: hit.at, who: hit.who }; tEnd = hit.t; }
+  }
   return { ...out, trains: plans, tEnd };
 }
 
@@ -1031,6 +1041,7 @@ function lastAtOrBelow(arr, v) {
 // How far along its route a train has come at time t
 function distAt(p, t) {
   if (t >= p.tDone) return p.total;
+  if (t <= p.times[0]) return 0; // still waiting to leave (delay)
   const i = lastAtOrBelow(p.times, t), s = p.segs[i], u = t - p.times[i];
   if (s.kind === 'stall') { const f = u / STALL_T; return p.cum[i] + segLength(s) * (1 - (1 - f) * (1 - f)); }
   return Math.min(p.cum[i + 1], p.cum[i] + u * segPace(s));
@@ -1041,6 +1052,62 @@ function carsAt(p, t) {
   const d = distAt(p, t), out = [];
   for (let k = 0; k <= p.wagons; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
   return out;
+}
+
+// The herd's lap from the map: the trail cells in walking order, or null (no herd, or the
+// trail is not one simple loop)
+function buildHerd() {
+  if (!L.herd) return null;
+  const z = cells.find((c) => c.herdStart);
+  const isTrail = (x, y) => { const c = cellAt(x, y); return !!c && !!c.trail; };
+  const sides = (c) => [0, 1, 2, 3].filter((d) => isTrail(c.x + DX[d], c.y + DY[d]));
+  if (!z || cells.some((c) => c.trail && sides(c).length !== 2)) return null;
+  let to = DIR[L.herd.dir];
+  if (!sides(z).includes(to)) return null;
+  const segs = [];
+  let c = z, from = sides(z).find((d) => d !== to);
+  for (;;) {
+    segs.push({ x: c.x, y: c.y, from, to, kind: 'normal' });
+    c = cellAt(c.x + DX[to], c.y + DY[to]); from = opp(to);
+    if (c === z) break;
+    to = sides(c).find((d) => d !== from);
+  }
+  const cum = [0];
+  for (const sg of segs) cum.push(cum[cum.length - 1] + segLength(sg));
+  return { segs, cum, lap: cum[segs.length], d0: segLength(segs[0]) / 2, v: L.herd.speed || 1, len: L.herd.len || 3 };
+}
+
+// Where a zebra is (and which way it faces) at distance d along the trail
+function herdPose(d) {
+  const h = herd, n = h.segs.length;
+  const at = (q) => {
+    q %= h.lap; if (q < 0) q += h.lap;
+    const i = Math.min(n - 1, lastAtOrBelow(h.cum, q));
+    return segPoint(h.segs[i], (q - h.cum[i]) / segLength(h.segs[i]));
+  };
+  const p = at(d), a = at(d - 0.03), b = at(d + 0.03);
+  return { x: p.x, y: p.y, ang: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+// The zebras at time t, the leader first
+function herdAt(t) {
+  const out = [];
+  for (let k = 0; k < herd.len; k++) out.push(herdPose(herd.d0 + t * herd.v - CAR_GAP * k));
+  return out;
+}
+
+// The first moment a train touches a zebra: { t, at, who } or null
+function findHerdHit(plans, tEnd) {
+  for (let k = 0; k * COLLIDE_STEP <= tEnd; k++) {
+    const t = k * COLLIDE_STEP, zs = herdAt(t);
+    for (let i = 0; i < plans.length; i++) {
+      for (const ca of carsAt(plans[i], t)) {
+        for (const z of zs) {
+          if (Math.hypot(ca.x - z.x, ca.y - z.y) < COLLIDE_DIST) return { t, at: { x: (ca.x + z.x) / 2, y: (ca.y + z.y) / 2 }, who: i };
+        }
+      }
+    }
+  }
+  return null;
 }
 
 // The first moment two trains touch: { t, at } or null
@@ -1201,6 +1268,7 @@ function finishRun() {
       cliffDown: 'Tåget körde över kanten! Ner från höglandet kommer tåget bara i en backe.',
       delivery: `Tåget kom fram med ${r.load} av ${dl} ${dl === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
       collide: 'Tågen krockade med varandra! Två tåg får inte vara på samma ställe samtidigt.',
+      herd: 'Tåget körde in i zebrorna! Zebrorna går samma väg runt, runt hela tiden. Tåget måste komma förbi när de inte är där.',
     };
     let text = r.result === 'loop' ? 'Tåget åker i cirkel och kommer aldrig fram.' : msgs[r.reason];
     if (multi() && r.who >= 0 && text) {
@@ -1209,7 +1277,7 @@ function finishRun() {
       text = /^Tåget /.test(text) ? who + text.slice(5) : `${who}: ${text[0].toLowerCase()}${text.slice(1)}`;
     } else if (multi() && r.result === 'loop') text = 'Ett tåg åker i cirkel och kommer aldrig fram.';
     const isLoop = r.result === 'loop';
-    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'] }[r.reason];
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'] }[r.reason];
     showOverlay({
       icon: isLoop ? '🔄' : special ? special[0] : '💥',
       title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
@@ -1247,7 +1315,9 @@ function updateRun(dt) {
         if (ev.changed) { Sound.cargo(ev.delta); badgePulse = time; } else Sound.error();
         updateUI();
       }
-      const moving = tr.dist < tr.total;
+      const moving = tr.dist < tr.total && run.t >= tr.times[0];
+      // A late train whistles when it leaves
+      if (!tr.left && tr.times[0] > 0 && run.t >= tr.times[0]) { tr.left = true; Sound.whistle(); steamPuff(tr, 0); }
       // Smoke from the chimney: slower puffs uphill
       const seg = tr.segs[tr.joint];
       const pace = !seg ? 1 : seg.kind === 'stall' || waitingAt(tr, run.t) ? 0.3 : segPace(seg);
@@ -1265,7 +1335,7 @@ function updateRun(dt) {
         if (k !== 'tunnel' && k !== 'wait' && k !== 'sigOut' && !posAt(tr, tr.dist).hidden) Sound.clack();
       }
       // A train that reaches its goal before the other one stops there and waits
-      if (tr.arrived && !moving && !tr.puffed && run.t < run.tEnd) {
+      if (tr.arrived && tr.dist >= tr.total && !tr.puffed && run.t < run.tEnd) {
         tr.puffed = true; steamPuff(tr, tr.total); Sound.hiss();
         const g = trainDefs[ti].goal;
         burst(g.x + 0.5, g.y + 0.5, 'confetti', 25);
@@ -1273,6 +1343,7 @@ function updateRun(dt) {
     });
     if (run.t >= run.tEnd) {
       run.ended = true;
+      run.endWall = time;
       const who = run.trains[run.who];
       // steam where trains stop: at the goal, after a soft failure, and other trains braking
       for (const tr of run.trains) {
@@ -3301,8 +3372,15 @@ function drawZebras(W, H, s) {
   const y0 = H * (0.2 + 0.6 * hash(k + 0.9));
   [[0, 0], [-0.9, 0.35], [-1.7, -0.2]].forEach(([dx, dy], i) => {
     const x = dir > 0 ? x0 + dx * s : W - x0 - dx * s, y = y0 + dy * s;
-    const step = Math.sin(ph * 7 + i * 2);
     ctx.save(); ctx.translate(x, y); ctx.scale(dir * 1.35, 1.35);
+    drawZebraBody(s, Math.sin(ph * 7 + i * 2), i);
+    ctx.restore();
+  });
+}
+
+// One zebra seen from above, facing +x, centred on the origin (step: -1..1, the walking phase)
+function drawZebraBody(s, step, i) {
+  {
     // shadow
     ctx.fillStyle = 'rgba(40,25,0,.2)';
     ctx.beginPath(); ctx.ellipse(s * 0.05, s * 0.07, s * 0.2, s * 0.08, 0, 0, 7); ctx.fill();
@@ -3329,8 +3407,75 @@ function drawZebras(W, H, s) {
     ctx.beginPath(); ctx.ellipse(s * 0.27, hy, s * 0.03, s * 0.025, 0, 0, 7); ctx.fill(); // muzzle
     ctx.fillStyle = '#333';
     ctx.fillRect(s * 0.13, hy - s * 0.008, s * 0.1, s * 0.016); // mane
+  }
+}
+
+// The herd's time: the run's time, and after a run that did not end on the zebras they walk on
+function herdTime() {
+  if (!run) return 0;
+  if (!run.ended || run.reason === 'herd') return run.t;
+  return run.tEnd + (time - run.endWall) * TRAIN_SPEED;
+}
+
+// The zebras' trail: a worn dirt path along the middle of the trail cells
+function drawTrail() {
+  const s = CS;
+  for (const [w, col] of [[0.4, '#b48a4e'], [0.3, '#cfa86a']]) {
+    ctx.strokeStyle = col; ctx.lineWidth = s * w; ctx.lineCap = 'butt';
+    ctx.beginPath();
+    for (const sg of herd.segs) {
+      const a = edgePoint(sg.x, sg.y, sg.from), b = edgePoint(sg.x, sg.y, sg.to);
+      ctx.moveTo(a.x * s, a.y * s);
+      if (sg.to === opp(sg.from)) ctx.lineTo(b.x * s, b.y * s);
+      else {
+        // a quarter circle round the cell corner: its tangents meet in the cell's middle
+        ctx.arcTo((sg.x + 0.5) * s, (sg.y + 0.5) * s, b.x * s, b.y * s, s * 0.5);
+      }
+    }
+    ctx.stroke();
+  }
+  // hoof prints
+  ctx.fillStyle = 'rgba(95,65,30,.35)';
+  for (let d = 0.1; d < herd.lap; d += 0.23) {
+    const p = herdPose(d), side = (Math.round(d / 0.23) % 2 ? 1 : -1) * 0.06;
+    ctx.beginPath();
+    ctx.arc((p.x - Math.sin(p.ang) * side) * s, (p.y + Math.cos(p.ang) * side) * s, s * 0.014, 0, 7);
+    ctx.fill();
+  }
+}
+
+// The herd walking along its trail
+function drawHerd() {
+  const s = CS, t = herdTime();
+  herdAt(t).forEach((z, k) => {
+    const d = herd.d0 + t * herd.v - CAR_GAP * k;
+    ctx.save(); ctx.translate(z.x * s, z.y * s); ctx.rotate(z.ang); ctx.scale(1.45, 1.45);
+    drawZebraBody(s, run ? Math.sin(d * 9 + k * 2) : 0, k);
     ctx.restore();
   });
+}
+
+// A clock on the station of a train that leaves late, counting down to its departure
+function drawDepartureClock(c) {
+  if (c.station !== 'start') return;
+  const td = trainDefs[c.trainNo || 0];
+  if (!td || !td.delay) return;
+  const left = run ? td.delay - run.t : td.delay;
+  if (left <= 0) return;
+  const s = CS, r = s * 0.2, x = (c.x + 0.5) * s, y = (c.y + 0.5) * s - s * 0.02;
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.arc(x + s * 0.02, y + s * 0.03, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  // the part of the wait that is left, as a slice that shrinks
+  ctx.fillStyle = 'rgba(241,196,15,.85)';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r * 0.86, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left / td.delay); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = (multi() ? TRAIN_LOOKS[c.trainNo || 0].arrow : '#2c3e50'); ctx.lineWidth = Math.max(2, s * 0.035);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#2c3e50';
+  ctx.font = `bold ${Math.round(s * 0.22)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(Math.ceil(left - 1e-6)), x, y + s * 0.01);
 }
 
 // Öknen: now and then a tumbleweed rolls and bounces across the board
@@ -3423,7 +3568,7 @@ function drawAmbient() {
   }
   if (air('leaves')) drawFallingLeaves(W, H, s);
   if (air('snow')) drawSnowfall(W, H, s);
-  if (air('zebras')) drawZebras(W, H, s);
+  if (air('zebras') && !herd) drawZebras(W, H, s);
   if (air('tumbleweed')) drawTumbleweed(W, H, s);
   ctx.restore();
 }
@@ -3447,6 +3592,7 @@ function draw() {
     for (let y = 1; y < rows; y++) { ctx.moveTo(0, y * s + 0.5); ctx.lineTo(cols * s, y * s + 0.5); }
     ctx.stroke();
   }
+  if (herd) drawTrail();
   // Track
   for (const c of cells) {
     const px = c.x * s, py = c.y * s;
@@ -3501,6 +3647,8 @@ function draw() {
   }
   // Train, then everything that is taller than the train
   drawTrains();
+  if (herd) drawHerd();
+  for (const c of cells) if (c.station) drawDepartureClock(c);
   for (const c of cells) {
     if (c.portal) drawPortalHill(c, c.x * s, c.y * s);
     if (c.terrain === 'tree') drawTreeTop(c, c.x * s, c.y * s);

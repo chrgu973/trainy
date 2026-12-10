@@ -208,6 +208,15 @@ does not capture yet (best guess: mistake cost, see the Slalom note above).
 | Sidospåret (52) | 5.76 | **3** | 2026-12-09 test level, express and a signal on a passing loop; 5 before solving, then "wasn't that hard" once the order of the trains was read right. Fits the scale |
 | 40 Turordning | 8.68 | **3.5** | "really fun"; the player felt a little lucky to find the solution quickly. The scale would say 3 |
 
+### Zebras and late departure (2026-12-10): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Zebrastigen (29) | 4.95 | 2 | the zebra intro; "quite easy" |
+| Sen avgång (30) | 4.92 | 2.5 | delay 3 and four zebras; "a little bit harder" |
+| Klockan (31) | 5.75 | **3** | delay 4, 3 coins; "fun", straightforward once found |
+| Flocken (test) | 5.55 | dropped | "didn't do much" |
+| Långa stigen (test) | 6.17 | dropped | only two ways into the goal station (curve from above or below), and the first coin above or below the station matches them: two options, one obvious, solved on the first try. The measure overrated it |
+
 The measure underrates Vem först?. Blind steps, pieces and decoys do not see the reasoning
 it asks for: which train reaches the shared switch first (the switch sends them to different
 stations in turn), and making the right one slower. Reasoning about timing and order between

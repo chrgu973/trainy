@@ -147,6 +147,35 @@ function setup(L, inv) {
     if (cells[i].ch === 'G' && !gates.has(i)) throw new Error(`${L.name}: gate without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'K' && !levers.has(i)) throw new Error(`${L.name}: lever without config at ${i % W},${Math.floor(i / W)}`);
   }
+  // Zebra herd: a closed trail of z cells (the herd starts at Z) it walks round for ever,
+  // `herd: { dir, len, speed }`. Its lap is a list of segments like a train's route.
+  let herd = null;
+  if (L.herd) {
+    if (count('Z') !== 1) throw new Error(`${L.name}: a herd needs exactly one Z`);
+    const isTrail = (x, y) => x >= 0 && y >= 0 && x < W && y < H && 'zZ'.includes(L.map[y][x]);
+    const sides = (x, y) => [0, 1, 2, 3].filter((d) => isTrail(x + DX[d], y + DY[d]));
+    let nTrail = 0;
+    for (let i = 0; i < cells.length; i++) {
+      if (!'zZ'.includes(cells[i].ch)) continue;
+      nTrail++;
+      if (sides(i % W, Math.floor(i / W)).length !== 2) throw new Error(`${L.name}: the trail must be one simple loop (at ${i % W},${Math.floor(i / W)})`);
+    }
+    const zi = L.map.join('').indexOf('Z'), zx = zi % W, zy = Math.floor(zi / W);
+    let to = DIRS[L.herd.dir];
+    if (!sides(zx, zy).includes(to)) throw new Error(`${L.name}: herd.dir must lead along the trail`);
+    let x = zx, y = zy, from = sides(zx, zy).find((d) => d !== to);
+    const segs = [];
+    for (;;) {
+      segs.push({ x, y, from, to, kind: 'normal' });
+      x += DX[to]; y += DY[to]; from = opp(to);
+      if (x === zx && y === zy) break;
+      to = sides(x, y).find((d) => d !== from);
+    }
+    if (segs.length !== nTrail) throw new Error(`${L.name}: the trail must be one loop`);
+    const cum = [0];
+    for (const sg of segs) cum.push(cum[cum.length - 1] + segLength(sg));
+    herd = { segs, cum, lap: cum[segs.length], d0: segLength(segs[0]) / 2, v: L.herd.speed || 1, len: L.herd.len || 3 };
+  } else if (count('z') + count('Z')) throw new Error(`${L.name}: a trail needs herd`);
   for (const k of Object.keys(inv)) if (!PIECE_KEYS.includes(k)) throw new Error(`${L.name}: unknown piece type '${k}' in inv`);
   const train = { wagons: 2, load: 0, ...(L.train || {}) };
   if (train.load < 0 || train.load > train.wagons) throw new Error(`${L.name}: train load must be between 0 and the number of wagons`);
@@ -154,23 +183,24 @@ function setup(L, inv) {
   if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
   const sd = DIRS[L.start], gs = DIRS[L.goal];
   // All trains: the red one (A to B), with train2 the blue one (a to b), with train3 the green one (d to e)
-  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver, speed: train.fast ? FAST : 1 }];
+  // delay: n = the train leaves its station n time units after the start
+  const trains = [{ start, goal, sd, gs, wagons: train.wagons, load: train.load, deliver, speed: train.fast ? FAST : 1, delay: train.delay || 0 }];
   [[L.train2, 'a', 'b'], [L.train3, 'd', 'e']].forEach(([def, sc, gc], k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
     if (k === 0 && swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
-      trains.push({ start: goal, goal: start, sd: gs, gs: sd, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+      trains.push({ start: goal, goal: start, sd: gs, gs: sd, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
       return;
     }
     if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train${k + 2} needs start and goal sides`);
     if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train${k + 2} load or deliver`);
-    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+    trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1, delay: t2.delay || 0 });
   });
-  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed };
+  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed, herd };
 }
 
 function solve(L, inv, nodeLimit = 3e7) {
-  if (L.train2) return solveMulti(L, inv, nodeLimit);
+  if (L.train2 || L.herd) return solveMulti(L, inv, nodeLimit);
   const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed } = setup(L, inv);
   let open = 0; // bit k set = gate k is open
   let load = train.load;
@@ -349,6 +379,7 @@ function lastAtOrBelow(arr, v, n = arr.length) {
 function distAt(p, t) {
   const n = p.segs.length;
   if (t >= p.t) return p.cum[n];
+  if (t <= p.times[0]) return 0; // still waiting to leave (delay)
   const i = lastAtOrBelow(p.times, t, n), s = p.segs[i];
   return Math.min(p.cum[i + 1], p.cum[i] + (t - p.times[i]) * segPace(s));
 }
@@ -366,8 +397,20 @@ function carsAt(p, t) {
   return out;
 }
 
+// Where the zebras of a herd are at time t (the first one leads)
+function herdCars(h, t) {
+  const out = [], n = h.segs.length;
+  for (let k = 0; k < h.len; k++) {
+    let d = (h.d0 + t * h.v - CAR_GAP * k) % h.lap;
+    if (d < 0) d += h.lap;
+    const i = Math.min(n - 1, lastAtOrBelow(h.cum, d, n + 1));
+    out.push(segPoint(h.segs[i], (d - h.cum[i]) / segLength(h.segs[i])));
+  }
+  return out;
+}
+
 function solveMulti(L, inv, nodeLimit) {
-  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed } = setup(L, inv);
+  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed, herd } = setup(L, inv);
   const noCollide = !!L._noCollide;
   const goalOf = new Map(trains.map((td, k) => [td.goal[1] * W + td.goal[0], k])); // goal cell -> train
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null, gaps: [] };
@@ -377,8 +420,8 @@ function solveMulti(L, inv, nodeLimit) {
   let sw = 0, open = 0;
   const pswList = [];                                     // placed switches, their state in .st
   const pswKey = () => pswList.map((p) => p.st).join('');
-  const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: 0.5 / td.speed,
-    segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [0], cum: [0, 0.5],
+  const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: td.delay + 0.5 / td.speed,
+    segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [td.delay], cum: [0, 0.5],
     sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set() }));
   // Exhaustive search only (not the random blind runs, so blind steps stay comparable with the
   // other levels): a lower bound on the new pieces each train still needs. A 0-1 breadth-first
@@ -406,7 +449,7 @@ function solveMulti(L, inv, nodeLimit) {
       const ch = cells[i].ch;
       if (cells[i].fixed || placed.has(i) || 'OYGKLR'.includes(ch)) return 0;
       if (ch === '~') return bridges > 0 ? 1 : -1;
-      if (ch === '.' || ch === 'c') return land > 0 ? 1 : -1;
+      if ('.czZ'.includes(ch)) return land > 0 ? 1 : -1;
       return -1; // rock, tree, stations
     };
     d.fill(1e9); d[goalCell] = 0;
@@ -432,6 +475,10 @@ function solveMulti(L, inv, nodeLimit) {
     for (; k * COLLIDE_STEP <= until; k++) {
       const t = k * COLLIDE_STEP;
       const cars = T.map((p) => carsAt(p, t));
+      if (herd) {
+        const zs = herdCars(herd, t);
+        for (const cs of cars) for (const ca of cs) for (const z of zs) if (Math.hypot(ca.x - z.x, ca.y - z.y) < COLLIDE_DIST) return null;
+      }
       for (let a = 0; a < T.length; a++) for (let b = a + 1; b < T.length; b++) {
         for (const ca of cars[a]) for (const cb of cars[b]) {
           const d = Math.hypot(ca.x - cb.x, ca.y - cb.y);
@@ -590,7 +637,7 @@ function solveMulti(L, inv, nodeLimit) {
         if (ex >= 0) go(p.type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
         return;
       }
-      if (!'.c~'.includes(cell.ch)) return;
+      if (!'.c~zZ'.includes(cell.ch)) return;
       const so = entry % 2 === 0 ? 0 : 1;
       const opts = [];
       if (cell.ch === '~') {
@@ -700,6 +747,17 @@ LEVELS.forEach((L, k) => {
     const inv3 = { ...L.inv, straight: (L.inv.straight || 0) + nsw, ySwitch: 0, sideSwitch: 0 };
     const r10 = solve(L, inv3, 5e6);
     extra += ` | switches as straights: ${r10.anyMin === null ? 'unsolvable' : r10.maxCoins + ' coins, ' + r10.solutions + ' solutions'}`;
+  }
+  if (L.herd) {
+    // Diagnostics: do the zebras matter? Without them (the trail is plain grass):
+    const r11 = solve({ ...L, herd: undefined, map: L.map.map((row) => row.replace(/[zZ]/g, '.')) }, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions} | no zebras: ${r11.anyMin === null ? 'unsolvable' : r11.maxCoins + ' coins, ' + r11.solutions + ' solutions'}`;
+  }
+  if ([L.train, L.train2, L.train3].some((t) => t && t.delay)) {
+    // Diagnostics: does the late departure matter? Every train leaves at once:
+    const now = (t) => t && { ...t, delay: 0 };
+    const r12 = solve({ ...L, train: now(L.train), train2: now(L.train2), train3: now(L.train3) }, L.inv, 5e6);
+    extra += ` | no late departure: ${r12.anyMin === null ? 'unsolvable' : r12.maxCoins + ' coins, ' + r12.solutions + ' solutions'}`;
   }
   console.log(`${pass ? 'OK  ' : 'FAIL'} ${k + 1}. ${L.name}: coins ${r.maxCoins}/${r.coinCount}, pieces ${r.best ? r.best.used : '-'} ${counts}${r.nodes > 3e7 ? ' (search limit hit)' : ''}${extra}`);
 });

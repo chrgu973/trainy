@@ -10,6 +10,7 @@
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
 //   L  load/unload station (configured in `cargo`)
 //   G  gate, K  lever (configured in `gates`)
+//   z  zebra trail (grass you can build on), Z  the trail cell where the herd starts (needs `herd`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
 // inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, signal,
@@ -40,6 +41,11 @@
 //           `B` (towards `goal`) and drives to `A`, arriving from the `start` side.
 // train3:   the same for a third (green) train from `d` to `e` (needs train2).
 // fast:     true in train, train2 or train3 = an express: it drives twice as fast (FAST in js/game.js).
+// delay:    n in train, train2 or train3 = the train leaves its station n time units after Kör (a clock
+//           on the station counts down). One time unit = the time to drive one straight piece.
+// herd:     { dir, len, speed } a zebra herd of `len` zebras (default 3) that walks round the trail (z cells,
+//           one closed loop, each with exactly two trail neighbours) for ever, starting at Z towards `dir`,
+//           at `speed` (default 1, like a train). A train that touches a zebra crashes.
 // signal:   a piece in inv: a straight where the train stops in the middle and waits (WAIT_T).
 // ySwitch, sideSwitch: switches the player places (two curves / straight and curve). They work like
 //           fixed switches; the player sets which branch the first train takes (the arrow).
@@ -357,7 +363,7 @@ const LEVELS = [
     ],
     inv: { straight: 7, curve: 8, cross: 1 },
   },
-  // ---------- Savannen: bridges, train weight, loading/unloading ----------
+  // ---------- Savannen: bridges, train weight, loading/unloading, zebras ----------
   {
     id: 'stalbron',
     name: 'Stålbron',
@@ -491,6 +497,64 @@ const LEVELS = [
     deliver: 2,
     cargo: [{ at: [6, 1], axis: 'EW', kind: 'load' }, { at: [6, 3], axis: 'EW', kind: 'load' }],
     inv: { straight: 7, curve: 8, woodBridge: 1, steelBridge: 1 },
+  },
+  // Zebras and late departure (rated 2026-12-10)
+  {
+    id: 'zebrastigen',
+    name: 'Zebrastigen',
+    tip: 'Nytt: zebror! De går runt, runt på sin stig hela tiden. Tåget får inte krocka med dem. Spår får gå över stigen.',
+    map: [
+      '......c.B',
+      '.#.#.....',
+      'A........',
+      '.Zzzz....',
+      '.z..z....',
+      '.z.cz....',
+      '.zzzz....',
+    ],
+    start: 'E',
+    goal: 'W',
+    train: { wagons: 1 },
+    herd: { dir: 'S', len: 3 },
+    inv: { straight: 9, curve: 6 },
+  },
+  {
+    id: 'sen-avgang',
+    name: 'Sen avgång',
+    tip: 'Nytt: klockan på stationen visar hur länge tåget väntar innan det åker.',
+    map: [
+      '.........',
+      '..T......',
+      '..zzzz...',
+      '.Tz..Z...',
+      '.cz..z...',
+      'A.z..z#cB',
+      '.#zzzz...',
+    ],
+    start: 'E',
+    goal: 'W',
+    train: { wagons: 1, delay: 3 },
+    herd: { dir: 'N', len: 4 },
+    inv: { curve: 6, straight: 9 },
+  },
+  {
+    id: 'klockan',
+    name: 'Klockan',
+    tip: 'Tåget väntar en stund innan det åker.',
+    map: [
+      '.c.......',
+      'A.c.....T',
+      '.czzzZz..',
+      '..z...z..',
+      'T.z...z.B',
+      '..z...z..',
+      '..zzzzz..',
+    ],
+    start: 'E',
+    goal: 'W',
+    train: { wagons: 1, delay: 4 },
+    herd: { dir: 'E', len: 4 },
+    inv: { curve: 8, straight: 8 },
   },
   {
     id: 'godsexpressen',

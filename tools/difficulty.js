@@ -35,7 +35,8 @@ function measure(L, runs = 15, cap = 2e7) {
   if (!real.best || real.maxCoins !== real.coinCount) return { error: 'not solvable with all coins' };
   // Two trains: the human tester drives one train only, so count the tunnels, switches, load
   // stations, gates and ramps that neither train uses
-  const decoys = L.train2 ? multiDecoys(L, real.best.visited) : oddMoves(parse(L), real.best.placed).decoy;
+  // (and a zebra herd: the human tester has no timing, so it uses the same count)
+  const decoys = L.train2 || L.herd ? multiDecoys(L, real.best.visited) : oddMoves(parse(L), real.best.placed).decoy;
   const pieces = real.best.used;
   const score = Math.log10(Math.max(1, blind)) / 1.44 + pieces / 7.1 + 1.5 * Math.min(2, decoys);
   return { blind, pieces, decoys, solutions: real.solutions, score };
