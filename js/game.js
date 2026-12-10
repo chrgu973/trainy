@@ -424,7 +424,10 @@ function parseLevel(def, seedBase = 0) {
       else if (ch === 'T') c.terrain = 'tree';
       else if (ch === '~') c.terrain = 'water';
       else if (ch === 'c') c.coin = true;
-      else if (ch === 'A') { c.station = 'start'; c.trainNo = 0; startCell = c; }
+      // swap (train2.swap): only A and B; the blue train starts at B and goes to A, so each
+      // station is one train's start and the other train's goal (goalFor)
+      else if (ch === 'A') { c.station = 'start'; c.trainNo = 0; startCell = c; if (L.train2 && L.train2.swap) c.goalFor = 1; }
+      else if (ch === 'B' && L.train2 && L.train2.swap) { c.station = 'start'; c.trainNo = 1; c.goalFor = 0; goalCell = c; }
       else if (ch === 'B') { c.station = 'goal'; c.trainNo = 0; goalCell = c; }
       else if (ch === 'a') { c.station = 'start'; c.trainNo = 1; }
       else if (ch === 'b') { c.station = 'goal'; c.trainNo = 1; }
@@ -477,6 +480,10 @@ function parseLevel(def, seedBase = 0) {
   [L.train2, L.train3].forEach((def, k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
+    if (k === 0 && t2.swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
+      trainDefs.push({ start: goalCell, goal: startCell, dir: goalSide, side: startDir, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+      return;
+    }
     trainDefs.push({ start: cells.find((c) => c.station === 'start' && c.trainNo === k + 1),
       goal: cells.find((c) => c.station === 'goal' && c.trainNo === k + 1),
       dir: DIR[t2.start], side: DIR[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
@@ -879,8 +886,9 @@ function stepTrain(tr, sh) {
   if (!c) return fail('offmap');
   const hFrom = edgeHeight(cellAt(x, y), dir), hTo = edgeHeight(c, entry);
   if (hFrom !== hTo) return fail(hFrom > hTo ? 'cliffDown' : 'cliffUp');
-  if (c.station === 'goal') {
-    if (c.trainNo !== tr.i) return fail('wrongstation');
+  const goalHere = c.station === 'goal' ? c.trainNo : c.goalFor;
+  if (c.station && goalHere !== tr.i && goalHere !== undefined) return fail('wrongstation');
+  if (c.station && goalHere === tr.i) {
     if (entry !== td.side) return fail('wrongside');
     push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
     if (tr.load < td.deliver) return { result: 'crash', reason: 'delivery', soft: true, at: { x: nx + 0.5, y: ny + 0.5 }, load: tr.load, deliver: td.deliver };
@@ -1183,7 +1191,8 @@ function finishRun() {
       obstacle: 'Tåget körde in i ett hinder!',
       mismatch: 'Spåren passar inte ihop. Prova att vrida en bit.',
       wrongside: 'Tåget måste komma in på stationen från andra hållet. Titta efter pilen!',
-      wrongstation: 'Tåget körde in på fel station! Varje tåg ska till stationen med samma färg.',
+      wrongstation: L.train2 && L.train2.swap ? 'Tåget körde in på fel station! Tågen ska byta station: varje tåg ska till den andra stationen.' :
+        'Tåget körde in på fel station! Varje tåg ska till stationen med samma färg.',
       tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
       gate: 'Bommen var stängd! Kör förbi spaken med samma färg först.',
       bridge: r.bridge && `Bron rasade! Tåget vägde ${r.bridge.weight}, men bron klarar bara ${r.bridge.max}.`,
@@ -2427,8 +2436,10 @@ function drawStation(c, px, py) {
   const dir = isStart ? td.dir : td.side;
   blitTrack([[dir, opp(dir)]], 'fixed', px, py);
   const horiz = dir % 2 === 1;
-  const tr = run && run.trains && run.trains[no];
-  const arrived = !isStart && tr && tr.arrived && run.result !== 'crash' && tr.dist >= tr.total - 0.35;
+  // the train that arrives here: the goal's own train, or (when trains swap stations) the other one
+  const inNo = isStart ? c.goalFor : no;
+  const tr = run && run.trains && inNo !== undefined && run.trains[inNo];
+  const arrived = tr && tr.arrived && run.result !== 'crash' && tr.dist >= tr.total - 0.35;
   // With two trains both stations of a train have its colour
   const look = multi() ? TRAIN_LOOKS[no] : null;
   // local frame (track along x, house at negative y) -> canvas position
@@ -2461,7 +2472,7 @@ function drawStation(c, px, py) {
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, lt, s * 0.07, 0, 7); ctx.fill();
   ctx.fillStyle = '#2c3e50'; ctx.fillRect(lx - s * 0.025, lt - s * 0.03, s * 0.05, s * 0.05);
   ctx.fillStyle = '#fff7c2'; ctx.fillRect(lx - s * 0.015, lt - s * 0.02, s * 0.03, s * 0.03);
-  if (!isStart) drawBunting(lx, lt, fx, fy + s * 0.02, flutter);
+  if (!isStart || c.goalFor !== undefined) drawBunting(lx, lt, fx, fy + s * 0.02, flutter);
   ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.5, s * 0.015), 0, 7); ctx.fill();
   if (isStart) {
     const wv = Math.sin(time * 5) * s * 0.02;
@@ -2479,12 +2490,27 @@ function drawStation(c, px, py) {
       }
     }
   }
-  // Arrow showing the direction in/out of the station
+}
+
+// Arrows showing the direction in/out of a station. Drawn after all track, since an arrow
+// can stick out over the next cell.
+function drawStationArrows(c) {
+  const s = CS;
+  const isStart = c.station === 'start';
+  const no = c.trainNo || 0, td = trainDefs[no] || { dir: E, side: W, deliver: 0 };
+  const dir = isStart ? td.dir : td.side;
+  const look = multi() ? TRAIN_LOOKS[no] : null;
   const e = edgePoint(c.x, c.y, dir);
   const ang = isStart ? Math.atan2(DY[td.dir], DX[td.dir]) : Math.atan2(-DY[td.side], -DX[td.side]);
-  const ax = e.x * s - Math.cos(ang) * s * (isStart ? 0.12 : -0.12);
-  const ay = e.y * s - Math.sin(ang) * s * (isStart ? 0.12 : -0.12);
+  // a station two trains share gets both arrows side by side: out for its own train, in for the other
+  const shared = isStart && c.goalFor !== undefined, sx = -Math.sin(ang) * s * 0.17, sy = Math.cos(ang) * s * 0.17;
+  const ax = e.x * s - Math.cos(ang) * s * (isStart ? 0.12 : -0.12) - (shared ? sx : 0);
+  const ay = e.y * s - Math.sin(ang) * s * (isStart ? 0.12 : -0.12) - (shared ? sy : 0);
   drawArrow(ax, ay, ang, look ? look.arrow : isStart ? '#27ae60' : '#e74c3c', '#fff', 1 + Math.sin(time * 4) * 0.12);
+  if (shared) {
+    const a2 = ang + Math.PI;
+    drawArrow(e.x * s + Math.cos(ang) * s * 0.08 + sx, e.y * s + Math.sin(ang) * s * 0.08 + sy, a2, TRAIN_LOOKS[c.goalFor].arrow, '#fff', 1 + Math.sin(time * 4 + 1.5) * 0.12);
+  }
 }
 
 // Platforms and station house in the station's local frame (track along x), in cell units
@@ -3440,6 +3466,7 @@ function draw() {
     if (c.sw) drawSwitch(c, px, py);
     if (c.portal) drawPortalBase(c, px, py);
   }
+  for (const c of cells) if (c.station) drawStationArrows(c);
   // Coins
   cells.forEach((c, i) => {
     if (c.coin && !(run && run.coinsTaken.has(i))) drawCoin(c.x * s + s / 2, c.y * s + s / 2, i);

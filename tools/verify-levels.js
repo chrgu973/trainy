@@ -17,7 +17,6 @@ const JSON_OUT = process.argv[4] === 'json';
 
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 const DIRS = { N: 0, E: 1, S: 2, W: 3 };
-const GOAL_OF = { B: 0, b: 1, e: 2 };  // goal station -> train
 const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
   '1': ['curve', 0], '2': ['curve', 1], '3': ['curve', 2], '4': ['curve', 3] };
 
@@ -84,8 +83,14 @@ function setup(L, inv) {
     }
   }
   const count = (ch) => L.map.join('').split(ch).length - 1;
+  // fixed track cells: a train can cross them without using pieces, so the distance bounds
+  // allow for them. (Not in the random blind runs of tools/difficulty.js, so the blind steps
+  // stay comparable with the measurements made before; the exhaustive results were the same.)
+  const nFixed = RNG ? 0 : cells.filter((c) => c.fixed).length;
   if (count('A') !== 1 || count('B') !== 1) throw new Error(`${L.name}: needs exactly one A and one B`);
-  if (L.train2 ? count('a') !== 1 || count('b') !== 1 : count('a') + count('b') > 0) {
+  // swap: true in train2 = only two stations; the blue train goes from B to A (they swap)
+  const swap = !!(L.train2 && L.train2.swap);
+  if (L.train2 && !swap ? count('a') !== 1 || count('b') !== 1 : count('a') + count('b') > 0) {
     throw new Error(`${L.name}: a second train needs train2 and exactly one a and one b`);
   }
   if (L.train3 ? !L.train2 || count('d') !== 1 || count('e') !== 1 : count('d') + count('e') > 0) {
@@ -153,16 +158,20 @@ function setup(L, inv) {
   [[L.train2, 'a', 'b'], [L.train3, 'd', 'e']].forEach(([def, sc, gc], k) => {
     if (!def) return;
     const t2 = { wagons: 2, load: 0, deliver: 0, ...def };
+    if (k === 0 && swap) { // leaves B the way the red train comes in, arrives at A the way red leaves
+      trains.push({ start: goal, goal: start, sd: gs, gs: sd, wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
+      return;
+    }
     if (DIRS[t2.start] === undefined || DIRS[t2.goal] === undefined) throw new Error(`${L.name}: train${k + 2} needs start and goal sides`);
     if (t2.load < 0 || t2.load > t2.wagons || t2.deliver > t2.wagons) throw new Error(`${L.name}: bad train${k + 2} load or deliver`);
     trains.push({ start: others[sc], goal: others[gc], sd: DIRS[t2.start], gs: DIRS[t2.goal], wagons: t2.wagons, load: t2.load, deliver: t2.deliver, speed: t2.fast ? FAST : 1 });
   });
-  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains };
+  return { H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed };
 }
 
 function solve(L, inv, nodeLimit = 3e7) {
   if (L.train2) return solveMulti(L, inv, nodeLimit);
-  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs } = setup(L, inv);
+  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed } = setup(L, inv);
   let open = 0; // bit k set = gate k is open
   let load = train.load;
   const weight = () => 1 + train.wagons + load;
@@ -194,7 +203,7 @@ function solve(L, inv, nodeLimit = 3e7) {
       return;
     }
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
-    if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 > rem + 2) return;
+    if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 - nFixed > rem + 2) return;
     const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open;
     if (seen.has(key)) return;
     seen.add(key);
@@ -358,8 +367,9 @@ function carsAt(p, t) {
 }
 
 function solveMulti(L, inv, nodeLimit) {
-  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains } = setup(L, inv);
+  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed } = setup(L, inv);
   const noCollide = !!L._noCollide;
+  const goalOf = new Map(trains.map((td, k) => [td.goal[1] * W + td.goal[0], k])); // goal cell -> train
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null, gaps: [] };
   const placed = new Map();
   const left = { ...inv };
@@ -475,8 +485,8 @@ function solveMulti(L, inv, nodeLimit) {
       tr.x = save.x; tr.y = save.y; tr.dir = save.dir;
       pop(tr, segsIn.length, save.t);
     };
-    if (GOAL_OF[cell.ch] !== undefined) {
-      if (GOAL_OF[cell.ch] !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
+    if (goalOf.has(i)) {
+      if (goalOf.get(i) !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
       const t0 = tr.t;
       push(tr, { x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
       tr.done = true;
@@ -485,7 +495,7 @@ function solveMulti(L, inv, nodeLimit) {
       pop(tr, 1, t0);
       return;
     }
-    if (cell.ch === 'A' || cell.ch === 'a' || cell.ch === 'd') return;
+    if ('AaBbde'.includes(cell.ch)) return; // a station that is not this train's goal
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches) {
       for (const o of T) {
@@ -493,7 +503,8 @@ function solveMulti(L, inv, nodeLimit) {
         // (another train may be one cell further on than where it stands now)
         const md = o === tr ? Math.abs(nx - o.td.goal[0]) + Math.abs(ny - o.td.goal[1]) :
           Math.abs(o.x - o.td.goal[0]) + Math.abs(o.y - o.td.goal[1]) - 1;
-        if (md - 1 > rem + 2) return;
+        // (a train may also drive on pieces the other trains have placed)
+        if (md - 1 - nFixed - (RNG ? 0 : placed.size) > rem + 2) return;
       }
     }
     if (deep) {

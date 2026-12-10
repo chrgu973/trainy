@@ -36,6 +36,8 @@
 // train2:   { start, goal, wagons, load, deliver } a second (blue) train from its start station `a` to its goal
 //           station `b` (the first train is red). Both trains leave when Kör is pressed and share the track,
 //           switches and gates. They crash if any of their cars meet; coins count for either train.
+//           With `swap: true` (no `a`/`b` on the map) the two trains swap stations: the blue train starts at
+//           `B` (towards `goal`) and drives to `A`, arriving from the `start` side.
 // train3:   the same for a third (green) train from `d` to `e` (needs train2).
 // fast:     true in train, train2 or train3 = an express: it drives twice as fast (FAST in js/game.js).
 // signal:   a piece in inv: a straight where the train stops in the middle and waits (WAIT_T).

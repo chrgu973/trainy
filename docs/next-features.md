@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2026-12-09. Read this first in a new session.
+Last updated 2026-12-10. Read this first in a new session.
 Hints (buy with coins) are NOT decided – do not build. Star gates were dropped – do not build.
 
 ## Done
@@ -94,6 +94,14 @@ Hints (buy with coins) are NOT decided – do not build. Star gates were dropped
   The verifier tries every switch orientation on a free cell (only while switches are left,
   so the results for older levels are identical, checked on all 53) and reports "switches as
   straights". Switch pieces make the search much bigger: keep boards small.
+- **Swapping stations** (2026-12-10): `train2: { ..., swap: true }` and only `A` and `B` on
+  the map: red drives A → B and blue B → A on the same line, so they need a passing loop
+  (two placed switches) at the right place. A shared station shows both arrows (out for its
+  own train, in for the other) and bunting; station arrows are now drawn after all track so
+  an arrow sticking into the next cell is not covered. Verifier fix found on these boards:
+  the distance bound for several trains now subtracts fixed track and the pieces the other
+  trains have placed (`nFixed`, `placed.size`); before, it cut off real solutions on boards
+  with long fixed track. Results for the 13 older multi-train levels are unchanged.
 - **Saves by level id**: stars/coins are saved per `id`, so levels can be reordered freely
   (old position-based saves are migrated). World boundaries are found by id (`WORLDS`
   in `js/game.js`).
@@ -236,6 +244,17 @@ good"); they moved to Storstaden. Scores from `tools/difficulty.js`.
 Again the measure underrates order and timing: Bangården 4.76 got a 4.
 Ideas tried and dropped: an express added to Rött ljus or Rusningstid (no solution found
 within the search limits; red as the express in Rusningstid gave hundreds of solutions).
+
+## Test levels, second round (2026-12-10): swapping stations
+Four candidates, all verified and won in the browser, all **dropped** by the user: Test 1
+Mötesplatsen (6.06, 7 pieces), Test 2 Snabbmötet (6.62, 11, blue express), Test 3 Tre fickor
+(6.76, 12, express and signal), Test 4 Tågbytet (6.76, 12, one solution). The boards were a
+straight line A–B between solid rows of buildings with open pockets for a passing loop.
+Feedback: too many houses ("it's too much"); 1–3 too easy and straightforward (where to put
+the loop is the only question); 4 a bit harder but its solution (a small bump to shift the
+timing) "wasn't that nice". The swap feature stays in the game and verifier, unused.
+Next time: open boards with real route choices, few buildings, and the swap as one part
+of the puzzle, not all of it.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
