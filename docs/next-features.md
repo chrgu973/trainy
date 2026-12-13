@@ -361,6 +361,32 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   the routes cross). Next: give the blue train fixed track over the ridge (it becomes traffic to
   time around), which keeps the search small.
 
+## Stops and coupling (2026-12-13)
+- New cell H = a stop (hållplats) of the red train, configured in `stops: [{ at, axis, pick, drop }]`
+  and numbered in list order. Straight fixed track with a platform and a number sign. The red train
+  halts (WAIT_T, like a signal) only at its next stop; it drives straight through any other stop,
+  and other trains always drive through. Reaching the goal with stops left is a soft failure
+  ("Missad hållplats!", reason `stops`). The sign turns into a green tick when the stop is made.
+- `pick: n`: n parked (green) wagons wait beside the track and slide on to the back of the train
+  during the halt. `drop: n`: the last n wagons slide off to dashed spaces and stay there (crates
+  on them stay too). Wagons change weight (bridges, hills) and length (crashes); `deliver` may use
+  wagons coupled on the way.
+- Game: `stopAt`, `tr.wagons`/`tr.next` in stepTrain, `stopEv` on the wait segment, `wev` in the
+  plan, `wagonsAt(p, t)` for drawing and crashes, `wagonColours()` (coupled wagons keep their
+  colour), `drawStop()`, `Sound.stop()`. Verifier: the same in solve and solveMulti (the wagon
+  count changes when the wait starts), diagnostics "no stops" and "no coupling" (`_noCouple`). All
+  67 existing levels give exactly the same verifier output as before. The human tester skips stop
+  levels; the editor has no stops yet.
+- Test round (in `js/testlevels.js`, all verified and won in the browser, waiting for ratings):
+  Hållplatsen (7.06, 23 pieces, 1 solution) and Rundturen (7.15, 24, 2): stops only.
+  Vagnhämtning (7.26, 24, 2): two wagons coupled at stop 1. Vagnbytet (6.94, 23, 2): two wagons
+  left at stop 1, two coupled at stop 3.
+- Ratings (2026-12-13), all kept, at the start of Storstaden (which now starts at `rundturen`, before
+  the two-train levels): Rundturen (61) 3 "fun", Hållplatsen (62) 3.5 "a little bit difficult",
+  Vagnhämtning (63) 3 "fun", Vagnbytet (64) 2 (played last; "more straightforward"). Rundturen
+  got the long explanatory tip because it now comes first. In the city look the river is a canal. Found by a generator (random boards, stops with open
+  ends, kept when 1–2 solutions and the stops and the coupling clearly matter).
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)

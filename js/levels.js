@@ -9,6 +9,7 @@
 //                          1  curve N-E  2  curve E-S  3  curve S-W  4  curve W-N
 //   O  tunnel portal (paired in `tunnels`)   Y  switch (configured in `switches`)
 //   L  load/unload station (configured in `cargo`)
+//   H  stop (hållplats) of the red train (configured in `stops`)
 //   G  gate, K  lever (configured in `gates`, or in `switches` for a switch lever)
 //   z  zebra trail (grass you can build on), Z  the trail cell where the herd starts (needs `herd`)
 // start: direction the train leaves the start station (N/E/S/W)
@@ -32,6 +33,11 @@
 // gates:    [{ at: [x, y], axis: 'EW' | 'NS', lever: [x, y], leverAxis: 'EW' | 'NS' }] the gate is closed (a train
 //           that reaches it crashes) until the train has passed its lever; then it stays open. Both are straight
 //           fixed track the train can pass both ways; a gate and its lever share a colour.
+// stops:    [{ at: [x, y], axis: 'EW' | 'NS', pick: n, drop: n }] the red train's stops, numbered in this
+//           order (1, 2, ...): straight fixed track. The red train halts at its next stop (WAIT_T, like a
+//           signal) and couples `pick` parked wagons to its back or leaves its last `drop` wagons there
+//           (crates on them stay too); it drives straight through a stop that is not next, and must
+//           have made every stop before the goal. Other trains drive straight through.
 // high:     ['..^^..', ...] same size as the map: '^' = high ground, '.' = low ground (missing = all low).
 //           The train can never drive straight between high and low ground (it crashes), only by a ramp.
 // ramps:    [{ at: [x, y], up: 'N' | 'E' | 'S' | 'W' }] on an R cell (low itself): fixed straight track that
@@ -1180,6 +1186,74 @@ const LEVELS = [
     inv: { straight: 18, curve: 12, cross: 1 },
   },
   // ---------- Storstaden: express, signals and switches; the hardest ----------
+  {
+    id: 'rundturen',
+    name: 'Rundturen',
+    tip: 'Tåget ska stanna vid hållplatserna i nummerordning: 1, 2, 3, och sedan köra till slutstationen. Vid en hållplats som inte är på tur kör det rakt förbi.',
+    map: [
+      '....c..',
+      'A..#.T.',
+      '..H....',
+      '....H.B',
+      '..#H#..',
+      '.c...c.',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    stops: [{ at: [3,4], axis: 'NS' }, { at: [2,2], axis: 'EW' }, { at: [4,3], axis: 'EW' }],
+    inv: { straight: 10, curve: 12, cross: 2 },
+  },
+  {
+    id: 'hallplatsen',
+    name: 'Hållplatsen',
+    tip: 'Hållplatserna i nummerordning, sedan till slutstationen.',
+    map: [
+      '..H.Tc.',
+      '.#.....',
+      '..H.c.B',
+      'A......',
+      '...H...',
+      '.c..##.',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    stops: [{ at: [3,4], axis: 'EW' }, { at: [2,0], axis: 'EW' }, { at: [2,2], axis: 'EW' }],
+    inv: { curve: 12, straight: 9, cross: 2 },
+  },
+  {
+    id: 'vagnhamtning',
+    name: 'Vagnhämtning',
+    tip: 'Vid hållplats 1 väntar två vagnar som kopplas på tåget. Då blir tåget tyngre! Skylten på bron visar hur tungt den klarar.',
+    map: [
+      'A.c.~...',
+      '..c.~.#.',
+      '.#..~H..',
+      '.c..~.H.',
+      '..H.~..B',
+      '..#.~...',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    stops: [{ at: [5,2], axis: 'NS', pick: 2 }, { at: [2,4], axis: 'EW' }, { at: [6,3], axis: 'NS' }],
+    inv: { straight: 8, curve: 12, cross: 1, woodBridge: 1, steelBridge: 2 },
+  },
+  {
+    id: 'vagnbytet',
+    name: 'Vagnbytet',
+    tip: 'Vid hållplats 1 lämnar tåget två vagnar. Vid hållplats 3 kopplas två andra på.',
+    map: [
+      'A...~...',
+      '....~.H.',
+      '..HT~H..',
+      '...T~..B',
+      '.c..~...',
+      '..cc~T..',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 3 },
+    stops: [{ at: [6,1], axis: 'NS', drop: 2 }, { at: [2,2], axis: 'NS' }, { at: [5,2], axis: 'NS', pick: 2 }],
+    inv: { straight: 9, steelBridge: 1, curve: 10, cross: 1, woodBridge: 2 },
+  },
   {
     // Two trains, one an express; introduces the express and the signal (rated 2).
     id: 'centralen',

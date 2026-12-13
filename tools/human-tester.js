@@ -496,6 +496,7 @@ if (require.main === module) {
     if (L.train2) { console.log(`${k + 1}. ${L.name}: two trains, not rated (the human tester drives one train)`); return; }
     if (L.herd) { console.log(`${k + 1}. ${L.name}: zebra herd, not rated (the human tester has no timing)`); return; }
     if ([L.train, L.train2, L.train3].some((t) => t && t.water)) { console.log(`${k + 1}. ${L.name}: water, not rated (the human tester has no water rule)`); return; }
+    if (L.stops) { console.log(`${k + 1}. ${L.name}: stops, not rated (the human tester has no stop rule)`); return; }
     const r = rate(L);
     if (r.error) { console.log(`${k + 1}. ${L.name}: ${r.error}`); return; }
     const h = r.human;

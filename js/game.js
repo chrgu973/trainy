@@ -231,6 +231,11 @@ const Sound = {
   remove() { this.tone(300, 0.1, 'triangle', 0.1, 0, 180); },
   error() { this.tone(140, 0.18, 'square', 0.06); },
   coin() { this.tone(1320, 0.1, 'square', 0.06); this.tone(1760, 0.25, 'square', 0.06, 0.08); },
+  // At a stop: a two-note ding, then a clank if wagons couple or uncouple
+  stop(dw) {
+    this.tone(880, 0.18, 'sine', 0.1); this.tone(660, 0.3, 'sine', 0.1, 0.18);
+    if (dw) { this.tone(110, 0.08, 'square', 0.08, 0.55); this.tone(90, 0.1, 'square', 0.07, 0.62); }
+  },
   // Steam whistle: a three-note chime that bends up into tune, with a little vibrato and the
   // breath of the steam. A short blast, then a long one.
   whistle() {
@@ -356,6 +361,10 @@ let errorFlash = null;     // { idx, t } cell flashing red
 let portals = new Map();   // cell index -> { side, to: [x, y], outDir, color }
 let switches = new Map();  // cell index -> { k, stem, a, b }
 let cargoAt = new Map();   // cell index -> { ns, delta }  load (+1) / unload (-1) stations
+// The red train's stops (H), in order: n = 0, 1, ... It halts at the next one, picks up `pick`
+// parked wagons or leaves `drop` wagons there, and must have made every stop before the goal.
+let stopAt = new Map();    // cell index -> { n, ns, pick, drop }
+const PARKED_PAL = 'green'; // parked wagons waiting at a stop (they keep the colour on the train)
 let gateAt = new Map();    // cell index -> { k, ns, color }  gates, closed until their lever is passed
 let leverAt = new Map();   // cell index -> { k, ns, color }
 const GATE_COLORS = ['#2980b9', '#d35400', '#16a085', '#8e44ad'];
@@ -444,6 +453,7 @@ function parseLevel(def, seedBase = 0) {
       else if (ch === 'O') c.portal = true;
       else if (ch === 'Y') c.sw = true;
       else if (ch === 'L') c.cargo = true;
+      else if (ch === 'H') c.stop = true;
       else if (ch === 'G') c.gate = true;
       else if (ch === 'K') c.lever = true;
       else if (ch === 'R') { c.ramp = true; c.high = false; }
@@ -473,6 +483,10 @@ function parseLevel(def, seedBase = 0) {
   cargoAt = new Map();
   (L.cargo || []).forEach((cg) => {
     cargoAt.set(cg.at[1] * cols + cg.at[0], { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
+  });
+  stopAt = new Map();
+  (L.stops || []).forEach((st, n) => {
+    stopAt.set(st.at[1] * cols + st.at[0], { n, ns: st.axis === 'NS', pick: st.pick || 0, drop: st.drop || 0 });
   });
   (L.gates || []).forEach((g, k) => { // in the editor a gate can be waiting for its lever
     const color = GATE_COLORS[k % GATE_COLORS.length];
@@ -512,7 +526,8 @@ function parseLevel(def, seedBase = 0) {
   const limits = Object.keys(BRIDGE_MAX).filter((t) => (L.inv[t] || 0) > 0).map((t) => BRIDGE_MAX[t]);
   if (cells.some((c) => c.ramp)) limits.push(CLIMB_MAX);
   showWeight = limits.length > 0 &&
-    (cargoAt.size > 0 || trainDefs.some((td) => limits.some((m) => m < 1 + td.wagons + td.load)));
+    (cargoAt.size > 0 || [...stopAt.values()].some((st) => st.pick || st.drop) ||
+      trainDefs.some((td) => limits.some((m) => m < 1 + td.wagons + td.load)));
   invalidateGraphics(); // bridge and ramp signs depend on showWeight
   placed = new Map();
 }
@@ -559,7 +574,7 @@ const invCount = (type) => L.inv[type] || 0;
 const leftCount = (type) => invCount(type) - usedCount(type);
 
 function canBuildOn(c) {
-  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp && (c.terrain === 'grass' || c.terrain === 'water');
+  return c && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.stop && !c.gate && !c.lever && !c.ramp && (c.terrain === 'grass' || c.terrain === 'water');
 }
 // Bridges only on water, and only bridges on water
 const fitsTerrain = (type, c) => isBridge(type) === (c.terrain === 'water');
@@ -575,7 +590,13 @@ function currentLoad(i = 0) {
   if (run && run.trains) for (const ev of run.trains[i].loadEvents) if (run.t >= ev.t) l = ev.load;
   return l;
 }
-const trainWeight = (i = 0) => 1 + (trainDefs[i] || train).wagons + currentLoad(i);
+// Wagons of train i right now: change during a run when it couples or leaves wagons at stops
+function currentWagons(i = 0) {
+  const td = trainDefs[i];
+  if (!td) return train.wagons;
+  return run && run.trains ? wagonsAt(run.trains[i], run.t) : td.wagons;
+}
+const trainWeight = (i = 0) => 1 + currentWagons(i) + currentLoad(i);
 
 // ---------- UI ----------
 function showScreen(which) {
@@ -647,7 +668,7 @@ function updateUI() {
   ti.innerHTML = trainDefs.map((td, i) => {
     const name = multi() ? `${trainName(i)[0].toUpperCase() + trainName(i).slice(1)}s` : 'Tågets';
     const goal = multi() ? 'sitt mål' : 'målet';
-    return (showWeight ? `⚖️ ${name} vikt: <b>${trainWeight(i)}</b><small>lok 1 + ${td.wagons} vagnar + ${currentLoad(i)} last</small>` : '') +
+    return (showWeight ? `⚖️ ${name} vikt: <b>${trainWeight(i)}</b><small>lok 1 + ${currentWagons(i)} vagnar + ${currentLoad(i)} last</small>` : '') +
       (td.deliver ? `<small class="deliver">📦 Leverera ${td.deliver} ${td.deliver === 1 ? 'låda' : 'lådor'} till ${goal} (${currentLoad(i)} på tåget)</small>` : '');
   }).join('');
 }
@@ -661,7 +682,7 @@ const WORLDS = [
   { key: 'winter', name: 'Vinterfjället', start: 'uppfor-backen' },
   { key: 'desert', name: 'Öknen', start: 'vattentornet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
-  { key: 'city', name: 'Storstaden', start: 'centralen' },
+  { key: 'city', name: 'Storstaden', start: 'rundturen' },
 ];
 function levelWorld(i) {
   const lv = LEVELS[i];
@@ -1011,7 +1032,7 @@ const segTime = (s) => (s.kind === 'stall' ? STALL_T : s.kind === 'wait' ? WAIT_
 function stepTrain(tr, sh) {
   const { x, y, dir, td } = tr;
   const push = (s) => { if (td.speed !== 1) s.v = td.speed; tr.times.push(tr.t); tr.segs.push(s); tr.t += segTime(s); };
-  const weight = () => 1 + td.wagons + tr.load;
+  const weight = () => 1 + tr.wagons + tr.load;
   const nx = x + DX[dir], ny = y + DY[dir], entry = opp(dir);
   const c = cellAt(nx, ny);
   const fail = (reason) => ({ result: 'crash', reason, at: edgePoint(x, y, dir) });
@@ -1030,6 +1051,7 @@ function stepTrain(tr, sh) {
   if (c.station && goalHere === tr.i) {
     if (entry !== td.side) return fail('wrongside');
     push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
+    if (tr.i === 0 && tr.next < stopAt.size) return { result: 'crash', reason: 'stops', soft: true, at: { x: nx + 0.5, y: ny + 0.5 }, stop: tr.next + 1 };
     if (tr.load < td.deliver) return { result: 'crash', reason: 'delivery', soft: true, at: { x: nx + 0.5, y: ny + 0.5 }, load: tr.load, deliver: td.deliver };
     return 'arrived';
   }
@@ -1074,8 +1096,21 @@ function stepTrain(tr, sh) {
     const cg = cargoAt.get(idx);
     if ((entry % 2 === 0) !== cg.ns) return fail('mismatch');
     const before = tr.load;
-    tr.load = Math.max(0, Math.min(td.wagons, tr.load + cg.delta));
+    tr.load = Math.max(0, Math.min(tr.wagons, tr.load + cg.delta));
     return move({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal', cargo: { delta: cg.delta, load: tr.load, changed: tr.load !== before } }, opp(entry));
+  }
+  if (c.stop) {
+    const st = stopAt.get(idx);
+    if ((entry % 2 === 0) !== st.ns) return fail('mismatch');
+    // Only the red train stops, and only at its next stop; otherwise it drives straight through
+    if (tr.i !== 0 || st.n !== tr.next) return move({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'normal' }, opp(entry));
+    tr.next++;
+    const before = tr.wagons, loadBefore = tr.load;
+    tr.wagons = Math.max(0, tr.wagons + st.pick - st.drop);
+    tr.load = Math.min(tr.load, tr.wagons); // crates on a wagon left behind stay with it
+    push({ x: nx, y: ny, from: entry, kind: 'sigIn' });
+    push({ x: nx, y: ny, from: entry, to: opp(entry), kind: 'wait', stopEv: { n: st.n, idx, before, wagons: tr.wagons, loadBefore, load: tr.load } });
+    return move({ x: nx, y: ny, to: opp(entry), kind: 'sigOut' }, opp(entry));
   }
   if (c.ramp) {
     if (entry % 2 !== c.rampUp % 2) return fail('mismatch');
@@ -1117,7 +1152,7 @@ function stepTrain(tr, sh) {
 function simulate() {
   const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0 };
   const pswKey = () => Object.keys(sh.psw).sort().map((k) => k + sh.psw[k]).join();
-  const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load, water: td.water || 0, wlog: [],
+  const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load, water: td.water || 0, wlog: [], wagons: td.wagons, next: 0,
     t: (td.delay || 0) + 0.5 / td.speed, times: [td.delay || 0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
   // Endless loop: the whole state comes back (where every train is, how far apart in time, the
   // switches, the gates). Then the trains go round once more so the child sees it, and stop.
@@ -1129,13 +1164,13 @@ function simulate() {
     if (!live.length) break;
     const tr = live.reduce((a, b) => (b.t < a.t ? b : a));
     if (loopEnd === Infinity) {
-      const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${o.water},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
+      const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${o.water},${o.wagons},${o.next},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
         '|' + sh.sw.join('') + pswKey() + '|' + sh.open;
       if (seen.has(key)) loopEnd = 2 * tr.t - seen.get(key);
       else seen.set(key, tr.t);
       // Two trains circling with periods that never line up: stop when every moving train has
       // been round the same state three times.
-      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${tr.water},${sh.sw.join('')}${pswKey()},${sh.open}`;
+      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${tr.water},${tr.wagons},${tr.next},${sh.sw.join('')}${pswKey()},${sh.open}`;
       tr.own.set(own, (tr.own.get(own) || 0) + 1);
       if (loopEnd === Infinity && live.every((o) => [...o.own.values()].some((n) => n >= 3))) loopEnd = tr.t;
     }
@@ -1164,8 +1199,18 @@ function simulate() {
 function makePlan(td, segs, times, arrived = false) {
   const cum = [0];
   for (const s of segs) cum.push(cum[cum.length - 1] + segLength(s));
+  // Wagons coupled or left at stops: the count changes when the train halts there
+  const wev = [];
+  segs.forEach((s, j) => { if (s.stopEv) wev.push({ ...s.stopEv, t: times[j] }); });
   return { segs, times, cum, total: cum[cum.length - 1], tDone: times[times.length - 1] + segTime(segs[segs.length - 1]),
-    sx: td.start.x, sy: td.start.y, sdir: td.dir, wagons: td.wagons, arrived, dist: 0 };
+    sx: td.start.x, sy: td.start.y, sdir: td.dir, wagons: td.wagons, wev, maxWagons: Math.max(td.wagons, ...wev.map((e) => e.wagons)), arrived, dist: 0 };
+}
+
+// How many wagons a train has at time t
+function wagonsAt(p, t) {
+  let n = p.wagons;
+  for (const e of p.wev || []) if (t >= e.t) n = e.wagons;
+  return n;
 }
 
 // Index of the last entry in a sorted array that is <= v
@@ -1187,7 +1232,7 @@ function distAt(p, t) {
 // Where the cars of a train are at time t (locomotive first; cars inside a tunnel are left out)
 function carsAt(p, t) {
   const d = distAt(p, t), out = [];
-  for (let k = 0; k <= p.wagons; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
+  for (let k = 0, n = wagonsAt(p, t); k <= n; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
   return out;
 }
 
@@ -1249,7 +1294,7 @@ function findHerdHit(plans, tEnd) {
 
 // The first moment two trains touch: { t, at } or null
 function findCollision(plans, tEnd) {
-  const reach = (p) => CAR_GAP * p.wagons + COLLIDE_DIST;
+  const reach = (p) => CAR_GAP * (p.maxWagons ?? p.wagons) + COLLIDE_DIST;
   for (let k = 0; k * COLLIDE_STEP <= tEnd; k++) {
     const t = k * COLLIDE_STEP;
     for (let a = 0; a < plans.length; a++) {
@@ -1343,9 +1388,10 @@ function startRun() {
       if (s.toggle !== undefined && s.toggle !== -1) toggles.push({ k: s.toggle, t: mid });
       if (s.lever >= 0) gateEvents.push({ k: s.lever, t: p.times[j] });
       if (s.cargo) loadEvents.push({ ...s.cargo, t: mid, x: s.x, y: s.y });
+      if (s.stopEv && s.stopEv.load !== s.stopEv.loadBefore) loadEvents.push({ load: s.stopEv.load, t: p.times[j], quiet: true });
     });
     const mine = sim.who === i || sim.reason === 'collide';
-    return { ...p, loadEvents, nextLoad: 0, joint: 0, chugT: i * 0.14, puffed: false,
+    return { ...p, loadEvents, nextLoad: 0, nextStop: 0, joint: 0, chugT: i * 0.14, puffed: false,
       crash: sim.result === 'crash' && !sim.soft && sim.reason !== 'bridge' && mine,
       stall: sim.reason === 'hill' && mine, sink: sim.reason === 'bridge' && mine };
   });
@@ -1407,6 +1453,7 @@ function finishRun() {
       delivery: `Tåget kom fram med ${r.load} av ${dl} ${dl === 1 ? 'låda' : 'lådor'}. Kör förbi en lastplats!`,
       collide: 'Tågen krockade med varandra! Två tåg får inte vara på samma ställe samtidigt.',
       water: r.water && `Vattnet tog slut! Med full tank kan loket köra ${r.water} rutor. Tåget fyller på när det kör på en ruta bredvid ett vattentorn.`,
+      stops: r.stop && `Tåget missade hållplats ${r.stop}! Det ska stanna vid hållplatserna i nummerordning, 1, 2, 3 …, innan det kör in på slutstationen.`,
       herd: 'Tåget körde in i zebrorna! Zebrorna går samma väg runt, runt hela tiden. Tåget måste komma förbi när de inte är där.',
     };
     let text = r.result === 'loop' ? 'Tåget åker i cirkel och kommer aldrig fram.' : msgs[r.reason];
@@ -1416,7 +1463,7 @@ function finishRun() {
       text = /^Tåget /.test(text) ? who + text.slice(5) : `${who}: ${text[0].toLowerCase()}${text.slice(1)}`;
     } else if (multi() && r.result === 'loop') text = 'Ett tåg åker i cirkel och kommer aldrig fram.';
     const isLoop = r.result === 'loop';
-    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'], water: ['💧', 'Slut på vatten!'] }[r.reason];
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'], water: ['💧', 'Slut på vatten!'], stops: ['🚏', 'Missad hållplats!'] }[r.reason];
     showOverlay({
       icon: isLoop ? '🔄' : special ? special[0] : '💥',
       title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
@@ -1445,9 +1492,20 @@ function updateRun(dt) {
           updateUI();
         }
       }
+      // Stops: a ding when the train halts at its next stop; a clank when wagons couple or uncouple
+      while (tr.nextStop < tr.wev.length && run.t >= tr.wev[tr.nextStop].t) {
+        const ev = tr.wev[tr.nextStop++], cx = ev.idx % cols, cy = Math.floor(ev.idx / cols);
+        const dw = ev.wagons - ev.before;
+        Sound.stop(dw);
+        const text = dw > 0 ? `+${dw} ${dw === 1 ? 'vagn' : 'vagnar'}` : dw < 0 ? `−${-dw} ${dw === -1 ? 'vagn' : 'vagnar'}` : '✓';
+        particles.push({ kind: 'label', text, color: dw > 0 ? '#1e8449' : dw < 0 ? '#ca6f1e' : '#2471a3', x: cx + 0.5, y: cy + 0.15, vx: 0, vy: -0.45, life: 1.4, max: 1.4 });
+        if (dw) badgePulse = time;
+        updateUI();
+      }
       // Load stations: crates on/off when the locomotive passes the middle of the cell
       while (tr.nextLoad < tr.loadEvents.length && run.t >= tr.loadEvents[tr.nextLoad].t) {
         const ev = tr.loadEvents[tr.nextLoad++];
+        if (ev.quiet) { updateUI(); continue; }
         const text = ev.changed ? (ev.delta > 0 ? '+1 låda' : '−1 låda') : (ev.delta > 0 ? 'Fullt!' : 'Tomt!');
         const color = ev.changed ? (ev.delta > 0 ? '#1e8449' : '#ca6f1e') : '#7f8c8d';
         particles.push({ kind: 'label', text, color, x: ev.x + 0.5, y: ev.y + 0.15, vx: 0, vy: -0.45, life: 1.4, max: 1.4 });
@@ -1943,7 +2001,7 @@ function buildBackground() {
   for (const c of cells) if (c.high) drawHighEdges(g, c, c.x * s, c.y * s, s);
   for (const c of cells) {
     const px = c.x * s, py = c.y * s;
-    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
+    const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.stop && !c.gate && !c.lever && !c.ramp;
     if (free && th.leaves) drawLeaves(g, c, px, py, s);
     else if (free && th.flowers && c.seed > 0.55) drawFlower(g, c, px, py, s);
     else if (free && th.tufts && c.seed > 0.55) drawTuft(g, c, px, py, s);
@@ -1982,7 +2040,7 @@ function drawPaving(g, c, px, py, s) {
   }
   g.stroke();
   g.strokeStyle = 'rgba(255,255,255,.18)'; g.strokeRect(px + 0.5, py + 0.5, s - 1, s - 1);
-  const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.gate && !c.lever && !c.ramp;
+  const free = c.terrain === 'grass' && !c.fixed && !c.station && !c.portal && !c.sw && !c.cargo && !c.stop && !c.gate && !c.lever && !c.ramp;
   if (!free) return;
   if (c.seed > 0.86) { // manhole cover
     const x = px + s * 0.5, y = py + s * 0.5, R = s * 0.15;
@@ -2889,6 +2947,53 @@ function drawCargo(c, px, py) {
   ctx.fillText(cg.delta > 0 ? '+1' : '−1', x, y + r * 0.06);
 }
 
+// ----- Stops -----
+// Track with a platform on one side (north for E-W, east for N-S), the stop's number on a sign
+// (a green tick once the red train has made the stop) and wagons parked on the other side.
+function drawStop(c, px, py) {
+  const idx = c.y * cols + c.x, st = stopAt.get(idx);
+  const s = CS, dir = st.ns ? N : E;
+  blitTrack([[dir, opp(dir)]], 'fixed', px, py);
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  if (st.ns) ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-s * 0.46 + s * 0.03, -s * 0.5 + s * 0.05, s * 0.92, s * 0.19);
+  ctx.fillStyle = '#9a958c'; ctx.fillRect(-s * 0.46, -s * 0.33, s * 0.92, s * 0.04);
+  ctx.fillStyle = '#d5d0c6'; ctx.fillRect(-s * 0.46, -s * 0.5, s * 0.92, s * 0.17);
+  ctx.fillStyle = '#f1c40f'; ctx.fillRect(-s * 0.46, -s * 0.36, s * 0.92, s * 0.025);
+  ctx.restore();
+  // Parked wagons: waiting to be picked up, or left here by the train
+  const ev = run && run.trains[0] ? (run.trains[0].wev || []).find((e) => e.idx === idx) : null;
+  const served = !!ev && run.t >= ev.t;
+  let parked = [];
+  if (st.pick && !served) parked = Array(st.pick).fill(WAGON_PAL[PARKED_PAL]);
+  if (served && ev.wagons < ev.before && run.t >= ev.t + COUPLE_T) parked = wagonColours(0, run.t).left.get(idx) || [];
+  // A stop where wagons are to be left: dashed parking spaces until they stand there
+  if (st.drop && !served) {
+    for (let j = 0; j < st.drop; j++) {
+      const q = parkedPose(idx, j, st.drop);
+      ctx.save();
+      ctx.translate(q.x * s, q.y * s); ctx.rotate(q.ang);
+      const lw = s * 0.62 * q.scale, wd = s * 0.38 * q.scale;
+      ctx.setLineDash([s * 0.05, s * 0.035]);
+      ctx.lineWidth = Math.max(1.5, s * 0.025); ctx.strokeStyle = '#ca6f1e'; ctx.fillStyle = 'rgba(255,255,255,.35)';
+      roundRectPath(ctx, -lw / 2, -wd / 2, lw, wd, s * 0.05); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  parked.forEach((pal, j) => { const q = parkedPose(idx, j, parked.length); drawCarAt(ctx, q.x * s, q.y * s, q.ang, s * q.scale, 'wagon', pal, false, null); });
+  // Sign on the platform: the stop's number, a tick when done
+  const x = px + s * (st.ns ? 0.84 : 0.8), y = py + s * (st.ns ? 0.8 : 0.16), r = s * 0.15;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(x + r * 0.2, y + r * 0.28, r, 0, 7); ctx.fill();
+  ctx.fillStyle = served ? '#27ae60' : '#2471a3';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * 0.025); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.round(r * 1.3)}px "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(served ? '✓' : String(st.n + 1), x, y + r * 0.08);
+}
+
 // ----- Gates and levers -----
 // Gate: a red-and-white barrier across the track between two posts in the pair's colour.
 // It swings open (to lie along the track) when the train has passed the lever.
@@ -3532,10 +3637,21 @@ function drawTrain(i) {
   ctx.beginPath(); ctx.rect(0, 0, cols * CS, rows * CS); ctx.clip();
   // After a crash the wagons roll on a little and pile up behind the locomotive
   const squeeze = crashed(tr) ? Math.min(1, run.endT / 0.4) * 0.12 : 0;
-  // Wagons are filled from the locomotive backwards
+  // Wagons are filled from the locomotive backwards. At a stop, wagons slide on to the back of
+  // the train (or off it, to wait beside the track) while the train stands there.
   const load = currentLoad(i);
-  for (let k = td.wagons; k >= 1; k--) {
-    drawCar(tr, d - CAR_GAP * k * (1 - squeeze), 'wagon', look ? WAGON_PAL[look.wagon] : wagonPalette(k), k <= load, k, rb.spin);
+  const t = run ? run.t : 0, n = run ? wagonsAt(tr, t) : td.wagons;
+  const { pals, left } = wagonColours(i, t);
+  const ev = run ? (tr.wev || []).find((e) => t >= e.t && t < e.t + COUPLE_T) : null;
+  const f = ev ? smooth((t - ev.t) / COUPLE_T) : 1;
+  for (let k = n; k >= 1; k--) {
+    const dk = d - CAR_GAP * k * (1 - squeeze);
+    if (ev && k > ev.before) drawSliding(parkedPose(ev.idx, k - ev.before - 1, ev.wagons - ev.before), poseAt(tr, dk), f, pals[k - 1], k <= load);
+    else drawCar(tr, dk, 'wagon', pals[k - 1], k <= load, k, rb.spin);
+  }
+  if (ev && ev.wagons < ev.before) {
+    const gone = left.get(ev.idx) || [];
+    gone.forEach((pal, j) => drawSliding(poseAt(tr, d - CAR_GAP * (ev.wagons + j + 1)), parkedPose(ev.idx, j, gone.length), f, pal, false));
   }
   // After a bridge collapse the locomotive sinks
   const sinking = run && run.ended && tr.sink;
@@ -3544,6 +3660,46 @@ function drawTrain(i) {
   ctx.restore();
   const pose = poseAt(tr, d);
   badgePoses.push({ i, x: pose.x, y: pose.y, hidden: pose.hidden || sinking });
+}
+
+// Coupling at a stop: how long a wagon takes to slide on or off (time units; the halt is WAIT_T)
+const COUPLE_T = 1;
+const PARKED_SCALE = 0.6;
+const smooth = (u) => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+
+// Colours of train i's wagons at time t (locomotive first), and the wagons it has left at
+// stops (cell index -> colours). Coupled wagons keep the colour they had while parked.
+function wagonColours(i, t) {
+  const td = trainDefs[i], look = multi() ? TRAIN_LOOKS[i] : null;
+  const pals = [];
+  for (let k = 1; k <= td.wagons; k++) pals.push(look ? WAGON_PAL[look.wagon] : wagonPalette(k));
+  const left = new Map();
+  if (run && run.trains[i]) {
+    for (const e of run.trains[i].wev || []) {
+      if (t < e.t) break;
+      if (e.wagons > e.before) for (let j = e.before; j < e.wagons; j++) pals.push(WAGON_PAL[PARKED_PAL]);
+      else if (e.wagons < e.before) left.set(e.idx, pals.splice(e.wagons));
+    }
+  }
+  return { pals, left };
+}
+
+// Where parked wagon j of `count` stands at a stop: beside the track, opposite the platform
+function parkedPose(idx, j, count) {
+  const st = stopAt.get(idx), x = idx % cols + 0.5, y = Math.floor(idx / cols) + 0.5;
+  const along = count > 1 ? (j - (count - 1) / 2) * 0.42 : 0;
+  return st.ns ? { x: x - 0.37, y: y + along, ang: Math.PI / 2, scale: PARKED_SCALE } : { x: x + along, y: y + 0.37, ang: 0, scale: PARKED_SCALE };
+}
+
+// A wagon on its way between two poses (f = 0: at a, 1: at b)
+function drawSliding(a, b, f, pal, loaded) {
+  let da = b.ang - a.ang;
+  while (da > Math.PI) da -= 2 * Math.PI;
+  while (da < -Math.PI) da += 2 * Math.PI;
+  // a wagon can stand either way round: turn the short way
+  if (da > Math.PI / 2) da -= Math.PI; else if (da < -Math.PI / 2) da += Math.PI;
+  const sc = (a.scale || 1) + ((b.scale || 1) - (a.scale || 1)) * f;
+  drawCarAt(ctx, (a.x + (b.x - a.x) * f) * CS, (a.y + (b.y - a.y) * f) * CS, a.ang + da * f, CS * sc, 'wagon', pal, loaded, null);
 }
 
 // A puff of steam from both sides of a locomotive (when it starts and when it stops)
@@ -3855,6 +4011,7 @@ function draw() {
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
     if (p && p.type === 'signal') drawSignalPost(ctx, px, py, s, p.o, !!run && run.trains.some((tr) => { const w = waitingAt(tr, run.t); return w && w.x === c.x && w.y === c.y; }));
     if (c.cargo) drawCargo(c, px, py);
+    if (c.stop) drawStop(c, px, py);
     if (c.ramp) drawRampAt(ctx, px, py, s, c.rampUp ?? N, showWeight, (side) => lowBeside(c, side));
     if (c.gate) drawGate(c, px, py);
     if (c.lever) drawLever(c, px, py);

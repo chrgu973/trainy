@@ -310,3 +310,13 @@ cargo alone does not make a hard level.
 |---|---|---|---|
 | Backkrönet (41) | 4.83 | 3 | "fun"; fixed network, the player builds only the red route; the scale would say 2 |
 | Fjälltåget (42) | 6.76 | 3 | "fun"; the same kind of network, blue leaves late |
+
+### Stops and coupling (2026-12-13): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Rundturen (61) | 7.15 | 3 | stops only; "fun" |
+| Hållplatsen (62) | 7.06 | 3.5 | stops only; "a little bit difficult" |
+| Vagnhämtning (63) | 7.26 | 3 | two wagons coupled; "fun" |
+| Vagnbytet (64) | 6.94 | 2 | wagons left, then others coupled; played last, "more straightforward" |
+
+The human tester does not rate stop levels; the scores are from tools/difficulty.js.

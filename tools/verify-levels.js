@@ -8,6 +8,8 @@
 // a ramp (going down is always fine), and crossing any other edge between high and low crashes.
 // `water: n` in a train: every cell it drives onto uses one unit; on a cell next to a water
 // tower (V) it fills up to n; with no water left it stops.
+// `stops` (H cells): the red train must halt at them in order (1, 2, ...) before the goal; at its
+// next stop it waits (like a signal) and couples `pick` parked wagons or leaves `drop` wagons.
 // `train2` adds a blue train from a to b, `train3` a green one from d to e; all leave at once and
 // must not touch (solveMulti).
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
@@ -88,7 +90,7 @@ function setup(L, inv) {
   // fixed track cells: a train can cross them without using pieces, so the distance bounds
   // allow for them. (Not in the random blind runs of tools/difficulty.js, so the blind steps
   // stay comparable with the measurements made before; the exhaustive results were the same.)
-  const nFixed = RNG ? 0 : cells.filter((c) => c.fixed).length;
+  const nFixed = RNG ? 0 : cells.filter((c) => c.fixed || c.ch === 'H').length;
   if (count('A') !== 1 || count('B') !== 1) throw new Error(`${L.name}: needs exactly one A and one B`);
   // swap: true in train2 = only two stations; the blue train goes from B to A (they swap)
   const swap = !!(L.train2 && L.train2.swap);
@@ -130,6 +132,12 @@ function setup(L, inv) {
     if (L.map[cg.at[1]][cg.at[0]] !== 'L') throw new Error(`${L.name}: cargo config at ${cg.at} is not on an L cell`);
     cargo.set(i, { ns: cg.axis === 'NS', delta: cg.kind === 'load' ? 1 : -1 });
   }
+  // Stops of the red train, in order: cell index -> { n, ns, pick, drop }
+  const stops = new Map();
+  (L.stops || []).forEach((st, n) => {
+    if (!['NS', 'EW'].includes(st.axis) || !L.map[st.at[1]] || L.map[st.at[1]][st.at[0]] !== 'H' || (st.pick && st.drop)) throw new Error(`${L.name}: bad stop config ${JSON.stringify(st)}`);
+    stops.set(st.at[1] * W + st.at[0], { n, ns: st.axis === 'NS', pick: st.pick || 0, drop: st.drop || 0 });
+  });
   // High ground and ramps. A ramp is low at its foot and high at its top.
   const ramps = new Map(); // cell index -> up direction
   if (L.high && (L.high.length !== H || L.high.some((r) => r.length !== W || !/^[.^]+$/.test(r)))) throw new Error(`${L.name}: high must match the map size and use only . and ^`);
@@ -150,6 +158,7 @@ function setup(L, inv) {
     if (cells[i].ch === 'R' && !ramps.has(i)) throw new Error(`${L.name}: ramp without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'O' && !portals.has(i)) throw new Error(`${L.name}: tunnel cell without pair at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'Y' && !switches.has(i)) throw new Error(`${L.name}: switch cell without config at ${i % W},${Math.floor(i / W)}`);
+    if (cells[i].ch === 'H' && !stops.has(i)) throw new Error(`${L.name}: stop without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'L' && !cargo.has(i)) throw new Error(`${L.name}: load station without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'G' && !gates.has(i)) throw new Error(`${L.name}: gate without config at ${i % W},${Math.floor(i / W)}`);
     if (cells[i].ch === 'K' && !levers.has(i)) throw new Error(`${L.name}: lever without config at ${i % W},${Math.floor(i / W)}`);
@@ -187,7 +196,8 @@ function setup(L, inv) {
   const train = { wagons: 2, load: 0, ...(L.train || {}) };
   if (train.load < 0 || train.load > train.wagons) throw new Error(`${L.name}: train load must be between 0 and the number of wagons`);
   const deliver = L.deliver || 0;
-  if (deliver > train.wagons) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
+  const picked = (L.stops || []).reduce((n, st) => n + (st.pick || 0), 0); // wagons coupled at stops
+  if (deliver > train.wagons + picked) throw new Error(`${L.name}: deliver is more than the wagons can carry`);
   const sd = DIRS[L.start], gs = DIRS[L.goal];
   // All trains: the red one (A to B), with train2 the blue one (a to b), with train3 the green one (d to e)
   // delay: n = the train leaves its station n time units after the start
@@ -210,17 +220,18 @@ function setup(L, inv) {
     const x = i % W, y = Math.floor(i / W);
     for (let d = 0; d < 4; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx >= 0 && ny >= 0 && nx < W && ny < H) nearTower.add(ny * W + nx); }
   });
-  return { nearTower, H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed, herd };
+  return { stops, nearTower, H, W, cells, start, goal, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, trains, nFixed, herd };
 }
 
 function solve(L, inv, nodeLimit = 3e7) {
   if (L.train2 || L.herd) return solveMulti(L, inv, nodeLimit);
-  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed, nearTower } = setup(L, inv);
+  const { H, W, cells, goal, start, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, train, deliver, sd, gs, nFixed, nearTower, stops } = setup(L, inv);
   const WMAX = L._noWater ? 0 : train.water || 0;
   let water = WMAX;
   let open = 0; // bit k set = gate k is open
   let load = train.load;
-  const weight = () => 1 + train.wagons + load;
+  let wag = train.wagons, next = 0; // wagons now (they change at stops), the next stop
+  const weight = () => 1 + wag + load;
   const res = { anyMin: null, maxCoins: -1, best: null, coinCount, nodes: 0, solutions: 0, firstFull: null };
   const placed = new Map();
   const left = { ...inv };
@@ -238,6 +249,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     if (c.ch === 'B') {
       if (entry !== gs) return;
       if (load < deliver) return; // must arrive with enough crates
+      if (next < stops.size) return; // must have made every stop
       const n = got.size;
       if (n === coinCount) { res.solutions++; if (res.firstFull === null) res.firstFull = res.nodes; if (RNG) res.stop = true; }
       if (res.anyMin === null || used < res.anyMin) res.anyMin = used;
@@ -252,7 +264,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 - nFixed > rem + 2) return;
     const newW = WMAX ? (nearTower.has(i) ? WMAX : water - 1) : 0;
-    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open + ':' + newW;
+    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open + ':' + newW + ':' + wag + ':' + next;
     if (seen.has(key)) return;
     seen.add(key);
     const prevW = water;
@@ -310,9 +322,20 @@ function solve(L, inv, nodeLimit = 3e7) {
         const cg = cargo.get(i);
         if ((entry % 2 === 0) !== cg.ns) return;
         const before = load;
-        load = Math.max(0, Math.min(train.wagons, load + cg.delta));
+        load = Math.max(0, Math.min(wag, load + cg.delta));
         rec(nx, ny, (entry + 2) % 4, got, used, seen);
         load = before;
+        return;
+      }
+      if (c.ch === 'H') {
+        const st = stops.get(i);
+        if ((entry % 2 === 0) !== st.ns) return;
+        if (st.n !== next) { rec(nx, ny, (entry + 2) % 4, got, used, seen); return; } // not its turn: drive through
+        const b = [wag, load];
+        next++;
+        if (!L._noCouple) { wag = Math.max(0, wag + st.pick - st.drop); load = Math.min(load, wag); }
+        rec(nx, ny, (entry + 2) % 4, got, used, seen);
+        next--; [wag, load] = b;
         return;
       }
       const p = c.fixed || placed.get(i);
@@ -419,8 +442,14 @@ function posAt(p, d) {
 }
 function carsAt(p, t) {
   const d = distAt(p, t), out = [];
-  for (let k = 0; k <= p.wagons; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
+  for (let k = 0, n = wagonsAt(p, t); k <= n; k++) { const q = posAt(p, d - CAR_GAP * k); if (!q.hidden) out.push(q); }
   return out;
+}
+// Wagons of a train at time t (they change when it halts at a stop): p.wev = [{ t, wagons }]
+function wagonsAt(p, t) {
+  let n = p.wagons;
+  if (p.wev) for (const e of p.wev) if (t >= e.t) n = e.wagons;
+  return n;
 }
 
 // Where the zebras of a herd are at time t (the first one leads)
@@ -436,7 +465,7 @@ function herdCars(h, t) {
 }
 
 function solveMulti(L, inv, nodeLimit) {
-  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed, herd, nearTower } = setup(L, inv);
+  const { H, W, cells, coinCount, portals, switches, gates, levers, cargo, ramps, climbMax, edgeH, trains, nFixed, herd, nearTower, stops } = setup(L, inv);
   if (L._noWater) trains.forEach((td) => { td.water = 0; });
   const noCollide = !!L._noCollide;
   const goalOf = new Map(trains.map((td, k) => [td.goal[1] * W + td.goal[0], k])); // goal cell -> train
@@ -449,7 +478,8 @@ function solveMulti(L, inv, nodeLimit) {
   const pswKey = () => pswList.map((p) => p.st).join('');
   const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: td.delay + 0.5 / td.speed,
     segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [td.delay], cum: [0, 0.5],
-    sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set(), water: td.water }));
+    sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set(), water: td.water,
+    w: td.wagons, next: 0, wev: [] }));
   // Exhaustive search only (not the random blind runs, so blind steps stay comparable with the
   // other levels): a lower bound on the new pieces each train still needs. A 0-1 breadth-first
   // search from its goal over the board, ignoring directions: a free cell costs one piece (water
@@ -474,7 +504,7 @@ function solveMulti(L, inv, nodeLimit) {
     const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0) + (left.signal || 0) + (left.ySwitch || 0) + (left.sideSwitch || 0);
     const cost = (i) => {
       const ch = cells[i].ch;
-      if (cells[i].fixed || placed.has(i) || 'OYGKLR'.includes(ch)) return 0;
+      if (cells[i].fixed || placed.has(i) || 'OYGKLRH'.includes(ch)) return 0;
       if (ch === '~') return bridges > 0 ? 1 : -1;
       if ('.czZ'.includes(ch)) return land > 0 ? 1 : -1;
       return -1; // rock, tree, stations
@@ -549,7 +579,7 @@ function solveMulti(L, inv, nodeLimit) {
     if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
     const i = ny * W + nx, cell = cells[i];
     if (edgeH(y * W + x, dir) !== edgeH(i, entry)) return;
-    const weight = 1 + td.wagons + tr.load;
+    const weight = 1 + tr.w + tr.load;
     // Drive segments, then go on (and undo afterwards)
     const go = (segsIn, ox, oy, odir) => {
       const save = { x: tr.x, y: tr.y, dir: tr.dir, t: tr.t };
@@ -562,6 +592,7 @@ function solveMulti(L, inv, nodeLimit) {
     if (td.water && tr.water <= 0) return; // out of water
     if (goalOf.has(i)) {
       if (goalOf.get(i) !== tr.i || entry !== td.gs || tr.load < td.deliver) return;
+      if (tr.i === 0 && tr.next < stops.size) return; // must have made every stop
       const t0 = tr.t;
       push(tr, { x: nx, y: ny, from: entry, to: opp(entry), kind: 'goal' });
       tr.done = true;
@@ -592,7 +623,7 @@ function solveMulti(L, inv, nodeLimit) {
       }
     }
     const newW = td.water ? (nearTower.has(i) ? td.water : tr.water - 1) : 0;
-    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open + ':' + newW;
+    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open + ':' + newW + ':' + tr.w + ':' + tr.next;
     if (tr.seen.has(key)) return;
     tr.seen.add(key);
     const prevW = tr.water;
@@ -653,9 +684,22 @@ function solveMulti(L, inv, nodeLimit) {
         const cg = cargo.get(i);
         if ((entry % 2 === 0) !== cg.ns) return;
         const before = tr.load;
-        tr.load = Math.max(0, Math.min(td.wagons, tr.load + cg.delta));
+        tr.load = Math.max(0, Math.min(tr.w, tr.load + cg.delta));
         go([straight], nx, ny, opp(entry));
         tr.load = before;
+        return;
+      }
+      if (cell.ch === 'H') {
+        const st = stops.get(i);
+        if ((entry % 2 === 0) !== st.ns) return;
+        if (tr.i !== 0 || st.n !== tr.next) { go([straight], nx, ny, opp(entry)); return; } // drives through
+        // The halt: in to the middle, wait, out (like a signal); the wagons change as the wait starts
+        const b = [tr.w, tr.load], segs = signalSegs(nx, ny, entry, opp(entry));
+        tr.next++;
+        if (!L._noCouple) { tr.w = Math.max(0, tr.w + st.pick - st.drop); tr.load = Math.min(tr.load, tr.w); }
+        tr.wev.push({ t: tr.t + segTime(td.speed !== 1 ? { ...segs[0], v: td.speed } : segs[0]), wagons: tr.w });
+        go(segs, nx, ny, opp(entry));
+        tr.wev.pop(); tr.next--; [tr.w, tr.load] = b;
         return;
       }
       const p = cells[i].fixed || placed.get(i);
@@ -756,6 +800,19 @@ LEVELS.forEach((L, k) => {
     }).join('')) };
     const r4 = solve(flat, L.inv, 5e6);
     extra += ` | without load changes: ${r4.anyMin === null ? 'unsolvable' : r4.maxCoins + ' coins'}`;
+  }
+  if (L.stops) {
+    // Diagnostics: do the stops matter? Stops as plain track (no halts, nothing to couple):
+    const plainStops = { ...L, stops: undefined, map: L.map.map((row, y) => [...row].map((ch, x) => {
+      if (ch !== 'H') return ch;
+      return L.stops.find((st) => st.at[0] === x && st.at[1] === y).axis === 'NS' ? '|' : '-';
+    }).join('')) };
+    const r12 = solve(plainStops, L.inv, 5e6);
+    extra += ` | solutions ${r.solutions} | no stops: ${r12.anyMin === null ? 'unsolvable' : r12.maxCoins + ' coins, ' + r12.solutions + ' solutions'}`;
+    if (L.stops.some((st) => st.pick || st.drop)) {
+      const r13 = solve({ ...L, _noCouple: true }, L.inv, 5e6);
+      extra += ` | no coupling: ${r13.anyMin === null ? 'unsolvable' : r13.maxCoins + ' coins, ' + r13.solutions + ' solutions'}`;
+    }
   }
   if (L.ramps) {
     // Diagnostics: does the climb limit matter? Without it, does the level get more solutions?
