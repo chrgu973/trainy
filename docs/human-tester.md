@@ -299,3 +299,14 @@ No player statistics or telemetry.
 The measure overrates these random hill boards badly (8.7–9.1 rated 1.5): unused ramps and
 load stations count as decoys and blind steps, but the player sees at once which plateaus
 matter. Bergsfrakt (7.43, rated 3) is still the best winter level.
+
+### Vinterfjället, third round (2026-12-11): Bergsfrakt style
+Toppstugan (5.85), Snöskredet (7.45), Åsen (7.81), Fjällbyn (7.98), Glaciären (8.49): all
+"very easy", all dropped. Whether to unload before a ramp is easy to work out; climbing plus
+cargo alone does not make a hard level.
+
+### Vinterfjället, fourth round (2026-12-11): two trains on a hill
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Backkrönet (41) | 4.83 | 3 | "fun"; fixed network, the player builds only the red route; the scale would say 2 |
+| Fjälltåget (42) | 6.76 | 3 | "fun"; the same kind of network, blue leaves late |

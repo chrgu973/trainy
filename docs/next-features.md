@@ -338,9 +338,28 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   Tre toppar 2 (kept as level 39, before Bergsfrakt, after the user's edit: one load station
   removed, the other turned; same single solution), Fjällstationen and Toppturen 1.5 (dropped).
   Bergsfrakt is still the best winter level; random hill boards are too easy to read.
-- Two trains on hills: not found yet. Random blue stations added to these boards were almost
+- Test round seven, Bergsfrakt style (in `js/testlevels.js`, all verified and won in the
+  browser, waiting for ratings): Toppstugan (5.85, 21 pieces), Snöskredet (7.45, 20), Åsen
+  (7.81, 18, hand-drawn: a ridge across the board), Fjällbyn (7.98, 23), Glaciären (8.49, 24).
+  Compact 9×6 boards with 1–2 plateaus, kept only when every ramp is used, at most one load
+  station is left over and loading or unloading is needed in the right order.
+- Ratings (2026-12-11): all five "very easy", all dropped. The player's reason: whether you
+  must unload before a ramp is easy to work out, so climbing plus cargo is not enough for a
+  level on its own. Hills need a second train.
+- Test round eight, two trains on a hill (in `js/testlevels.js`, verified and won in the
+  browser, waiting for a rating): Fjälltåget (6.76, 22 pieces, 2 solutions; 30 if the trains
+  never crash, none with the hill flattened, so the slow climb is part of the timing) and
+  Backkrönet (4.83, 16 pieces, 2 solutions; 6 if the trains never crash, 66 with the hill
+  flattened; no late departure). Both: a fixed network of four switches, the player builds
+  only the red train's route. Tried and dropped: the blue train as an express (no solution
+  at any delay), a plateau without coins (8–58 solutions: the route over the hill is too
+  free), and a head-on meeting at a passing loop (tiny boards, crashes never mattered).
+- Ratings (2026-12-11): both "fun", **3** each, kept: Backkrönet (41) and Fjälltåget (42) end
+  Vinterfjället after Bergsfrakt. Two trains made the hills work where hills plus cargo did not.
+- Two trains on hills, earlier attempts: Random blue stations added to these boards were almost
   always unsolvable or too big to search (even with crossings allowed, which they need when
-  the routes cross). Next: design one by hand around the blue train's route.
+  the routes cross). Next: give the blue train fixed track over the ridge (it becomes traffic to
+  time around), which keeps the search small.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
