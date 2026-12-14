@@ -248,6 +248,8 @@ button.ach { background: #d4a017; color: #fff; box-shadow: 0 3px 0 #a67c00; }
 .level-btn.moon { box-shadow: 0 4px 0 #1b1b3a; background: #2b2d4a; color: #eef; }
 .level-btn.moon .num { color: #ffd76a; }
 .level-btn.moon .tag { color: #c9c9ff; font-weight: bold; }
+.level-btn.lava { box-shadow: 0 4px 0 #7a1f0a; background: #fff0e6; }
+.level-btn.lava .num, .level-btn.lava .tag { color: #b03a12; }
 .level-btn.locked .num { color: #999; }
 
 /* Wallet; cards (used by Mina banor) */
@@ -395,6 +397,7 @@ body[data-world="moon"] {
   background-size: auto, 200px 170px, 200px 170px, 200px 170px, 200px 170px, auto;
   background-attachment: fixed;
 }
+body[data-world="lava"] { background: linear-gradient(#2b0f0c, #6e2412 140px, #d9682f 300px, #fbe0c8 480px); } /* glow of a volcano */
 body[data-world="city"] { background: linear-gradient(#b98bb0, #f4a37c 150px, #fde6d6 320px); } /* evening sky */
 /* the board's thick bottom edge in the colour of the ground */
 body[data-world="autumn"] #board { box-shadow: 0 6px 0 #7d7a2e, 0 10px 24px rgba(0,0,0,.2); }
@@ -402,4 +405,5 @@ body[data-world="savanna"] #board { box-shadow: 0 6px 0 #a8853c, 0 10px 24px rgb
 body[data-world="winter"] #board { box-shadow: 0 6px 0 #a9bccd, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="desert"] #board { box-shadow: 0 6px 0 #b9824a, 0 10px 24px rgba(0,0,0,.2); }
 body[data-world="city"] #board { box-shadow: 0 6px 0 #7f7870, 0 10px 24px rgba(30,20,60,.3); }
+body[data-world="lava"] #board { box-shadow: 0 6px 0 #2a1d1b, 0 10px 24px rgba(60,10,0,.4); }
 body[data-world="moon"] #board { box-shadow: 0 6px 0 #6d6f7c, 0 10px 24px rgba(0,0,0,.5); }

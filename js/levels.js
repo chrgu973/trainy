@@ -14,10 +14,11 @@
 //   z  zebra trail (grass you can build on), Z  the trail cell where the herd starts (needs `herd`)
 // start: direction the train leaves the start station (N/E/S/W)
 // goal:  side of the goal station the train must come in from (N/E/S/W)
-// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, signal,
-//        ySwitch, sideSwitch (missing = 0).
+// inv:   pieces the player may place: straight, curve, cross, woodBridge, steelBridge, stoneBridge,
+//        signal, ySwitch, sideSwitch (missing = 0).
 //        Bridges go only on water and water takes only bridges. A bridge collapses under a train
-//        heavier than its max: woodBridge 3, steelBridge 6.
+//        heavier than its max: woodBridge 3, steelBridge 6. A stoneBridge carries any train, but
+//        only once: it crumbles behind the first train that crosses it (any later train falls in).
 // train: { wagons, load } (default 2 wagons, no load). Weight = 1 (loco) + wagons + load, load <= wagons.
 // deliver: n = the train must reach the goal carrying at least n crates.
 // tunnels:  [[[x, y, side], [x, y, side]], ...] side = the open side of each portal.
@@ -1411,6 +1412,42 @@ const LEVELS = [
       { at: [7, 1], stem: 'S', a: 'E', b: 'W' },
     ],
     inv: { straight: 6, curve: 11, cross: 2 },
+  },
+  {
+    // Vulkanen: lava is crossed on stone bridges, which hold for one train only.
+    id: 'stenbron',
+    name: 'Stenbron',
+    tip: 'Över lavan bygger du stenbroar. En stenbro håller bara för ett enda tåg: när tåget har kört över den rasar den!',
+    map: [
+      'Ac.c~~~..B',
+      '....~~~...',
+      '.Y---~--Y.',
+      '.c..~~~...',
+      'a...~~~..b',
+      '....~~~...',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1, delay: 2 },
+    switches: [{ at: [1, 2], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [8, 2], stem: 'W', a: 'N', b: 'S' }],
+    inv: { straight: 7, curve: 6, stoneBridge: 4 },
+  },
+  {
+    id: 'heta-sparet',
+    name: 'Heta spåret',
+    tip: 'Båda tågen ska över lavan, åt var sitt håll. Kom ihåg: varje stenbro håller bara för ett tåg.',
+    map: [
+      'A...~~.c.a',
+      '....~~..c.',
+      '.Y--~~--Y.',
+      '....~~....',
+      'bc..~~...B',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'W', goal: 'E', wagons: 1, delay: 5 },
+    switches: [{ at: [1, 2], stem: 'E', a: 'S', b: 'N' }, { at: [8, 2], stem: 'W', a: 'S', b: 'N' }],
+    inv: { straight: 6, curve: 8, cross: 1, stoneBridge: 4 },
   },
 ];
 

@@ -387,6 +387,30 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   got the long explanatory tip because it now comes first. In the city look the river is a canal. Found by a generator (random boards, stops with open
   ends, kept when 1–2 solutions and the stops and the coupling clearly matter).
 
+## Vulkanen and stone bridges (2026-12-14)
+- New world look `lava` (Vulkanen, after Storstaden, starts at `stenbron`): dark basalt with
+  glowing cracks, the water (`~`) is flowing lava with bubbles, trees are small smoking volcanoes,
+  embers rise and ash drifts down, a dark red page. The achievements list skips worlds without
+  levels (so a world can be added for test levels first).
+- New piece `stoneBridge` (Stenbro): a bridge with no weight limit that holds for one train
+  only. It crumbles when the last car of the first train has left it (rubble, sound); a train
+  that reaches it later falls into the lava (soft failure without a crash star, reason
+  `crumbled`, "Bron var borta!"). Game: `sh.stone` in simulate (also in the loop key),
+  `tailClearT()`, `run.stones`, `drawStoneArch()`, `drawRubble()`. Verifier: a shared set of
+  crossed stone bridges in solve and solveMulti (trains move in time order there), diagnostics
+  "bridges hold" and "hold with one fewer" (`_noCrumble`). All 71 levels give the same verifier
+  output as before.
+- Design note: with straights, curves and crossings only, a train can never come back to a cell
+  it has crossed (tracks only merge at switches), so the crumbling matters only where trains
+  share track through switches: in practice, levels with two or more trains.
+- Test round, all two-train levels with fixed switches, rated 2026-12-14: Stenbron (4.92, 17
+  pieces, 1 solution) 3.5, kept as level 72 and the start of Vulkanen; Heta spåret (5.76, 19, 1) 3,
+  kept as level 73; Lavafloden (5.35, 22, 2) and Två floder (5.71, 20, 2) 1.5 each, dropped: the
+  bridge count and the narrow places showed where the bridges go, with no twist. What worked: a
+  switch that misleads about which train should take the short crossing.
+- Vulkanen has only two levels so far; more are wanted. Keep the misleading-switch idea and vary
+  the style (Heta spåret was solved fast because it is like Stenbron).
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)
@@ -401,7 +425,7 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
 4. **Ratings from a child** (the target group is 8–12), all the more because the adult
    player's ratings drift lower as they learn the patterns: they may find mechanics harder
    than the adult player, who rated the whole Expert group (now Höstskogen) 1.
-5. Later: a **lava world** (the user wants one; saved for later). Rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
+5. **Vulkanen**: more stone bridge levels (two so far). Then rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
    (waves, wind, a hum on the Moon); the user wants the looks first.
 
 ## How new levels were designed (for reference)

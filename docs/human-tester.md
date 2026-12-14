@@ -320,3 +320,15 @@ cargo alone does not make a hard level.
 | Vagnbytet (64) | 6.94 | 2 | wagons left, then others coupled; played last, "more straightforward" |
 
 The human tester does not rate stop levels; the scores are from tools/difficulty.js.
+
+### Vulkanen, stone bridges (2026-12-14): ratings from the same player
+| Level | Score | Rating | Note |
+|---|---|---|---|
+| Stenbron (72) | 4.92 | 3.5 | "tricked" at first by the switch into sending red over the short bridge; kept |
+| Lavafloden (test) | 5.35 | 1.5 | the two narrow places told where the two bridges go; dropped |
+| Två floder (test) | 5.71 | 1.5 | "really easy", no twist; dropped |
+| Heta spåret (73) | 5.76 | 3 | "a little bit trickier", but the same style as Stenbron, solved fast; kept |
+
+The human tester skips water levels; the scores are from tools/difficulty.js. The score did not
+predict the ratings here: what mattered was whether the board misleads (Stenbron's switch) or
+shows the answer (few bridges and obvious narrow places).

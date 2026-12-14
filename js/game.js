@@ -17,10 +17,10 @@ const FIXED = {
 // and a curve). o = 2 * shape + first: the shape gives the stem side (and for the side switch
 // which way the curve goes), `first` which branch the first train from the stem takes; after
 // that the branches take turns, like the fixed switches. A train from a branch goes to the stem.
-const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal', 'ySwitch', 'sideSwitch'];
-const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro', signal: 'Signal',
+const PIECE_TYPES = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'stoneBridge', 'signal', 'ySwitch', 'sideSwitch'];
+const PIECE_NAMES = { straight: 'Rak', curve: 'Kurva', cross: 'Korsning', woodBridge: 'Träbro', steelBridge: 'Stålbro', stoneBridge: 'Stenbro', signal: 'Signal',
   ySwitch: 'Y-växel', sideSwitch: 'Växel' };
-const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2, signal: 2, ySwitch: 8, sideSwitch: 16 };
+const ORIENTS = { straight: 2, curve: 4, cross: 1, woodBridge: 2, steelBridge: 2, stoneBridge: 2, signal: 2, ySwitch: 8, sideSwitch: 16 };
 const isSwitchPiece = (t) => t === 'ySwitch' || t === 'sideSwitch';
 // { stem, a, b } of a placed switch: a = the branch the first train from the stem takes
 function pieceSwitch(p) {
@@ -34,7 +34,9 @@ function pieceSwitch(p) {
 // Bridges are straight pieces that go only on water (and water takes only bridges).
 // The value is the heaviest train the bridge carries. Train weight = 1 (loco) + wagons + load.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
-const isBridge = (t) => t in BRIDGE_MAX;
+// A stone bridge carries any train, but only once: it crumbles behind the first train that
+// crosses it, and a train that comes back there falls into the lava (or water).
+const isBridge = (t) => t in BRIDGE_MAX || t === 'stoneBridge';
 // High ground (the level's `high` layer) is reached only by ramps. Going up a ramp the
 // locomotive pulls a train of at most this weight; going down any train is fine.
 const CLIMB_MAX = 4;
@@ -105,6 +107,11 @@ const THEMES = {
   city: { ground: ['#c9c2b8', '#a39b92'], blades: ['rgba(70,60,55,.3)', 'rgba(255,250,240,.45)'], specks: true, paving: true, dusk: true,
     water: ['#3f7f95', '#24546a'], bank: '#d9d2c6', canopy: ['#8fd36b', '#3f9a4d', '#1f5f2e'], high: 'rgba(255,245,230,.3)', bevel: ['rgba(255,250,240,.75)', 'rgba(60,50,45,.45)'],
     tree: 'street', rock: ROCK_GREY, hill: ['#a9d98a', '#6faa55', '#3f6f33'], bush: ['#4f8a3a', '#7cc75a'], air: ['clouds', 'birds'], page: 'city' },
+  // Vulkanen: dark basalt with glowing cracks, the water is flowing lava, trees are small
+  // smoking volcanoes; embers rise and ash drifts down
+  lava: { ground: ['#5f4d48', '#3b2f2c'], blades: ['rgba(25,15,12,.5)', 'rgba(255,170,110,.3)'], specks: true, cracks: true, lava: true,
+    water: ['#ffbe3c', '#e4480f'], bank: '#2a1f1d', canopy: ['#9be36b', '#3fa34d', '#1f6b2e'], high: 'rgba(255,215,190,.13)', bevel: ['rgba(255,225,200,.55)', 'rgba(25,10,5,.5)'],
+    tree: 'cone', rock: ['#7d6d68', '#54453f', '#2a201d'], hill: ['#7d6760', '#584740', '#352a27'], bush: ['#3d302d', '#5a4842'], air: ['embers', 'ash'], page: 'lava' },
 };
 // The setting of the level on screen: its world (own levels are always in Sommarängen)
 const theme = () => THEMES[(!custom && levelWorld(levelIndex)?.key) || 'summer'];
@@ -292,6 +299,16 @@ const Sound = {
   },
   cargo(delta) { this.tone(delta > 0 ? 220 : 330, 0.12, 'square', 0.07); this.tone(delta > 0 ? 330 : 220, 0.12, 'square', 0.07, 0.1); },
   // The bridge gives way (wood cracks, steel groans), the train hits the water, bubbles rise
+  // A stone bridge breaking up: a rumble and blocks knocking together
+  crumble() {
+    this.noise(0.9, 0.3, 0, 400, { to: 120, attack: 0.03 });
+    for (let i = 0; i < 6; i++) this.tone(90 + Math.random() * 120, 0.12, 'triangle', 0.12, 0.05 + i * 0.09 + Math.random() * 0.04, 50);
+  },
+  // A train sinking into lava: hiss and bubbles
+  sizzle() {
+    this.noise(1.3, 0.3, 0, 5000, { type: 'highpass', attack: 0.02 });
+    for (let i = 0; i < 7; i++) { const f = 120 + Math.random() * 160; this.tone(f, 0.1, 'sine', 0.1, 0.2 + Math.random() * 1.0, f * 0.6); }
+  },
   splash(steel = false) {
     if (steel) {
       this.tone(160, 0.45, 'sawtooth', 0.05, 0, 60);
@@ -350,7 +367,7 @@ let cells = [];            // parsed cells
 let startCell = null, goalCell = null, startDir = E, goalSide = W;
 let placed = new Map();    // cell index -> { type, o }
 let selected = 'straight';
-const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1, signal: 1, ySwitch: 4, sideSwitch: 6 };
+const ghostO = { straight: 1, curve: 0, cross: 0, woodBridge: 1, steelBridge: 1, stoneBridge: 1, signal: 1, ySwitch: 4, sideSwitch: 6 };
 let hover = null;          // { x, y }
 let mode = 'build';        // 'build' | 'run' | 'result'
 let run = null;            // active run data
@@ -683,6 +700,7 @@ const WORLDS = [
   { key: 'desert', name: 'Öknen', start: 'vattentornet' },
   { key: 'moon', name: 'Månen', start: 'klippvagen' },
   { key: 'city', name: 'Storstaden', start: 'rundturen' },
+  { key: 'lava', name: 'Vulkanen', start: 'stenbron' },
 ];
 function levelWorld(i) {
   const lv = LEVELS[i];
@@ -703,8 +721,9 @@ const ONSIGHT_PIECES = 10;                    // Rakt på: a level with at least
 const CRASH_GOAL = 100;
 let attempt = null; // { t0, runs, removed } for the level on screen
 function achievementList() {
-  const worlds = [{ key: 'summer', name: 'Sommarängen' }, ...WORLDS];
-  const icons = { summer: '🌻', autumn: '🍂', savanna: '🦒', winter: '⛄', desert: '🌵', moon: '🌙', city: '🏙️' };
+  // (only worlds that have levels: one can be added for test levels before its first level is in the game)
+  const worlds = [{ key: 'summer', name: 'Sommarängen' }, ...WORLDS.filter((w) => LEVELS.some((l) => l.id === w.start))];
+  const icons = { summer: '🌻', autumn: '🍂', savanna: '🦒', winter: '⛄', desert: '🌵', moon: '🌙', city: '🏙️', lava: '🌋' };
   return [
     { key: 'first', icon: '🚂', name: 'Första resan', text: 'Klara din första bana.' },
     ...worlds.map((w) => ({ key: 'world-' + w.key, icon: icons[w.key] || '🏅', name: w.name, text: `Klara alla banor i ${w.name}.`, world: w.key })),
@@ -1140,6 +1159,15 @@ function stepTrain(tr, sh) {
     push({ x: nx, y: ny, from: entry, kind: 'collapse' });
     return { result: 'crash', reason: 'bridge', at: { x: nx + 0.5, y: ny + 0.5 }, bridge: { idx, weight: weight(), max: BRIDGE_MAX[p.type] } };
   }
+  if (p.type === 'stoneBridge') {
+    if (sh.stone.has(idx)) {
+      // Crumbled behind an earlier train: this one drives off the edge
+      push({ x: nx, y: ny, from: entry, kind: 'collapse' });
+      return { result: 'crash', reason: 'crumbled', at: { x: nx + 0.5, y: ny + 0.5 }, crumbled: { idx } };
+    }
+    sh.stone.add(idx);
+    return move({ x: nx, y: ny, from: entry, to: ex, kind: 'normal', stone: idx }, ex);
+  }
   if (p.type === 'signal') {
     // In to the middle, wait there, then on out
     push({ x: nx, y: ny, from: entry, kind: 'sigIn' });
@@ -1150,7 +1178,7 @@ function stepTrain(tr, sh) {
 }
 
 function simulate() {
-  const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0 };
+  const sh = { sw: (L.switches || []).map(() => 0), psw: {}, open: 0, stone: new Set() };
   const pswKey = () => Object.keys(sh.psw).sort().map((k) => k + sh.psw[k]).join();
   const trs = trainDefs.map((td, i) => ({ i, td, x: td.start.x, y: td.start.y, dir: td.dir, load: td.load, water: td.water || 0, wlog: [], wagons: td.wagons, next: 0,
     t: (td.delay || 0) + 0.5 / td.speed, times: [td.delay || 0], segs: [{ x: td.start.x, y: td.start.y, from: opp(td.dir), to: td.dir, kind: 'start', v: td.speed }], own: new Map() }));
@@ -1165,12 +1193,12 @@ function simulate() {
     const tr = live.reduce((a, b) => (b.t < a.t ? b : a));
     if (loopEnd === Infinity) {
       const key = tr.i + '|' + trs.map((o) => (o.done ? 'D' : `${o.x},${o.y},${o.dir},${o.load},${o.water},${o.wagons},${o.next},${Math.round((o.t - tr.t) * 1e6)}`)).join('|') +
-        '|' + sh.sw.join('') + pswKey() + '|' + sh.open;
+        '|' + sh.sw.join('') + pswKey() + '|' + sh.open + '|' + [...sh.stone].join();
       if (seen.has(key)) loopEnd = 2 * tr.t - seen.get(key);
       else seen.set(key, tr.t);
       // Two trains circling with periods that never line up: stop when every moving train has
       // been round the same state three times.
-      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${tr.water},${tr.wagons},${tr.next},${sh.sw.join('')}${pswKey()},${sh.open}`;
+      const own = `${tr.x},${tr.y},${tr.dir},${tr.load},${tr.water},${tr.wagons},${tr.next},${sh.sw.join('')}${pswKey()},${sh.open},${sh.stone.size}`;
       tr.own.set(own, (tr.own.get(own) || 0) + 1);
       if (loopEnd === Infinity && live.every((o) => [...o.own.values()].some((n) => n >= 3))) loopEnd = tr.t;
     }
@@ -1204,6 +1232,13 @@ function makePlan(td, segs, times, arrived = false) {
   segs.forEach((s, j) => { if (s.stopEv) wev.push({ ...s.stopEv, t: times[j] }); });
   return { segs, times, cum, total: cum[cum.length - 1], tDone: times[times.length - 1] + segTime(segs[segs.length - 1]),
     sx: td.start.x, sy: td.start.y, sdir: td.dir, wagons: td.wagons, wev, maxWagons: Math.max(td.wagons, ...wev.map((e) => e.wagons)), arrived, dist: 0 };
+}
+
+// When the last car of a train has passed segment j (plus a little), or Infinity
+function tailClearT(p, j) {
+  const end = p.cum[j + 1] + 0.3;
+  for (let t = p.times[j]; t <= p.tDone + 0.05; t += 0.02) if (distAt(p, t) - CAR_GAP * wagonsAt(p, t) >= end) return t;
+  return Infinity;
 }
 
 // How many wagons a train has at time t
@@ -1392,10 +1427,13 @@ function startRun() {
     });
     const mine = sim.who === i || sim.reason === 'collide';
     return { ...p, loadEvents, nextLoad: 0, nextStop: 0, joint: 0, chugT: i * 0.14, puffed: false,
-      crash: sim.result === 'crash' && !sim.soft && sim.reason !== 'bridge' && mine,
-      stall: sim.reason === 'hill' && mine, sink: sim.reason === 'bridge' && mine };
+      crash: sim.result === 'crash' && !sim.soft && sim.reason !== 'bridge' && sim.reason !== 'crumbled' && mine,
+      stall: sim.reason === 'hill' && mine, sink: (sim.reason === 'bridge' || sim.reason === 'crumbled') && mine };
   });
-  run = { ...sim, trains, toggles, gateEvents, t: 0, coinsTaken: new Set(), endT: 0, ended: false };
+  // Stone bridges crumble when the last car of the first train has left them
+  const stones = [];
+  trains.forEach((p) => p.segs.forEach((s, j) => { if (s.stone !== undefined) stones.push({ idx: s.stone, x: s.x, y: s.y, t: tailClearT(p, j), fired: false }); }));
+  run = { ...sim, trains, toggles, gateEvents, stones, t: 0, coinsTaken: new Set(), endT: 0, ended: false };
   mode = 'run';
   trains.forEach((tr) => steamPuff(tr, 0));
   Sound.whistle();
@@ -1446,6 +1484,7 @@ function finishRun() {
         'Tåget körde in på fel station! Varje tåg ska till stationen med samma färg.',
       tunnelside: 'Tåget körde in i berget! Spåret måste gå rakt in i tunnelöppningen.',
       gate: 'Bommen var stängd! Kör förbi spaken med samma färg först.',
+      crumbled: 'Tåget körde ut där stenbron redan hade rasat! En stenbro håller bara för ett enda tåg: den rasar när tåget har kört över den.',
       bridge: r.bridge && `Bron rasade! Tåget vägde ${r.bridge.weight}, men bron klarar bara ${r.bridge.max}.`,
       hill: r.hill && `Tåget orkade inte uppför backen! Det vägde ${r.hill.weight}, men loket orkar bara dra ${r.hill.max} uppför.`,
       cliffUp: 'Tåget körde in i en bergvägg! Upp på höglandet kommer tåget bara i en backe.',
@@ -1463,7 +1502,7 @@ function finishRun() {
       text = /^Tåget /.test(text) ? who + text.slice(5) : `${who}: ${text[0].toLowerCase()}${text.slice(1)}`;
     } else if (multi() && r.result === 'loop') text = 'Ett tåg åker i cirkel och kommer aldrig fram.';
     const isLoop = r.result === 'loop';
-    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'], water: ['💧', 'Slut på vatten!'], stops: ['🚏', 'Missad hållplats!'] }[r.reason];
+    const special = { bridge: ['🌊', 'Plask!'], delivery: ['📦', 'Nästan!'], hill: ['⛰️', 'För tungt!'], collide: ['💥', 'Krock!'], herd: ['🦓', 'Akta zebrorna!'], water: ['💧', 'Slut på vatten!'], stops: ['🚏', 'Missad hållplats!'], crumbled: ['🌋', 'Bron var borta!'] }[r.reason];
     showOverlay({
       icon: isLoop ? '🔄' : special ? special[0] : '💥',
       title: isLoop ? 'Runt, runt, runt…' : special ? special[1] : 'Krasch!',
@@ -1543,6 +1582,9 @@ function updateRun(dt) {
         burst(g.x + 0.5, g.y + 0.5, 'confetti', 25);
       }
     });
+    for (const q of run.stones) if (!q.fired && run.t >= q.t && q.t <= run.tEnd) {
+      q.fired = true; Sound.crumble(); burst(q.x + 0.5, q.y + 0.5, 'rubble', 22);
+    }
     if (run.t >= run.tEnd) {
       run.ended = true;
       run.endWall = time;
@@ -1561,6 +1603,7 @@ function updateRun(dt) {
         const p = placed.get(run.bridge.idx);
         Sound.splash(p && p.type === 'steelBridge'); shake = 0.3; burst(run.at.x, run.at.y, 'splash', 45);
       }
+      else if (run.reason === 'crumbled') { Sound.sizzle(); shake = 0.3; burst(run.at.x, run.at.y, 'ember', 40); }
       else if (run.reason === 'hill') Sound.stall();
       else if (run.soft) Sound.error();
       else if (run.result === 'crash') { Sound.crash(); shake = 0.5; burst(run.at.x, run.at.y, 'crash', 30); }
@@ -1584,10 +1627,11 @@ function burst(x, y, kind, n) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 2;
     particles.push({
-      kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'confetti' ? 1.5 : kind === 'splash' ? 2.2 : 0),
-      life: 1 + Math.random() * 0.6, max: 1.6, r: kind === 'crash' ? 0.12 : kind === 'splash' ? 0.04 + Math.random() * 0.05 : 0.05,
+      kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'confetti' ? 1.5 : kind === 'splash' || kind === 'ember' ? 2.2 : kind === 'rubble' ? 1.2 : 0),
+      life: 1 + Math.random() * 0.6, max: 1.6, r: kind === 'crash' ? 0.12 : kind === 'splash' || kind === 'ember' || kind === 'rubble' ? 0.04 + Math.random() * 0.05 : 0.05,
       color: kind === 'spark' ? '#f9e79f' : kind === 'crash' ? (Math.random() < 0.5 ? '#7f8c8d' : '#f39c12') :
-        kind === 'splash' ? (Math.random() < 0.5 ? '#eaf6ff' : '#5dade2') : colors[i % colors.length],
+        kind === 'splash' ? (Math.random() < 0.5 ? '#eaf6ff' : '#5dade2') :
+        kind === 'ember' ? (Math.random() < 0.5 ? '#ffd166' : '#ff6b1a') : kind === 'rubble' ? (Math.random() < 0.5 ? '#8a847d' : '#ff8c2a') : colors[i % colors.length],
       rot: Math.random() * 6,
     });
   }
@@ -1597,7 +1641,7 @@ function updateParticles(dt) {
     p.life -= dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.kind === 'confetti') { p.vy += 2.5 * dt; p.rot += dt * 8; }
-    if (p.kind === 'splash') p.vy += 5 * dt;
+    if (p.kind === 'splash' || p.kind === 'ember' || p.kind === 'rubble') p.vy += 5 * dt;
     if (p.kind === 'spark' || p.kind === 'crash') { p.vx *= 0.94; p.vy *= 0.94; }
     if (p.kind === 'smoke') p.r += dt * 0.12;
     if (p.kind === 'steam') { p.vx *= 0.92; p.vy *= 0.92; p.r += dt * 0.2; }
@@ -1695,8 +1739,80 @@ function drawDeck(g, G, px, py, s, type) {
   if (!G.horiz) g.rotate(Math.PI / 2);
   g.scale(s, s);
   const sh = G.horiz ? [0.05, 0.08] : [0.08, -0.05];
-  if (type === 'steelBridge') drawSteelTruss(g, sh); else drawWoodTrestle(g, sh);
+  if (type === 'steelBridge') drawSteelTruss(g, sh); else if (type === 'stoneBridge') drawStoneArch(g, sh); else drawWoodTrestle(g, sh);
   g.restore();
+}
+
+// Stone bridge: an old arch of grey blocks with low parapet walls, a cobbled deck and a few
+// cracks (it holds for one train only)
+function drawStoneArch(g, sh) {
+  const HW = 0.4;
+  g.fillStyle = 'rgba(40,5,0,.4)';
+  g.fillRect(-0.5, -HW - 0.04 + sh[1], 1, HW * 2 + 0.08);
+  // the arch below the deck shows as a darker band in the middle of each side
+  g.fillStyle = '#4e4945'; g.fillRect(-0.5, -HW - 0.05, 1, HW * 2 + 0.1);
+  // cobbled deck
+  const dg = g.createLinearGradient(0, -HW, 0, HW);
+  dg.addColorStop(0, '#9b958e'); dg.addColorStop(1, '#7b756f');
+  g.fillStyle = dg; g.fillRect(-0.5, -HW, 1, HW * 2);
+  g.strokeStyle = 'rgba(50,45,40,.45)'; g.lineWidth = 0.012;
+  g.beginPath();
+  for (let r = 0; r < 5; r++) {
+    const y = -HW + (r + 1) * HW * 2 / 6;
+    g.moveTo(-0.5, y); g.lineTo(0.5, y);
+    for (let k = 0; k < 5; k++) { const x = -0.5 + ((k + (r % 2) * 0.5) % 5) / 5; g.moveTo(x, y - HW / 3); g.lineTo(x, y); }
+  }
+  g.stroke();
+  // cracks
+  g.strokeStyle = 'rgba(30,20,15,.7)'; g.lineWidth = 0.018;
+  g.beginPath();
+  g.moveTo(-0.18, -HW); g.lineTo(-0.12, -0.2); g.lineTo(-0.2, -0.05); g.lineTo(-0.1, 0.1);
+  g.moveTo(0.22, HW); g.lineTo(0.17, 0.22); g.lineTo(0.25, 0.1);
+  g.stroke();
+  // parapets: a row of big blocks on both edges, with dark joints and a crack or two
+  for (const side of [-1, 1]) {
+    const y = side * (HW + 0.02), T = 0.13;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(-0.5, y - T / 2 + sh[1] * 0.7, 1, T);
+    g.fillStyle = '#4a4440'; g.fillRect(-0.5, y - T / 2, 1, T);
+    for (let k = 0; k < 3; k++) {
+      const x = -0.5 + k / 3;
+      g.fillStyle = ['#b5afa8', '#a39d96', '#aca69f'][(k + (side > 0 ? 1 : 0)) % 3];
+      g.fillRect(x + 0.012, y - T / 2 + 0.012, 1 / 3 - 0.024, T - 0.024);
+      g.fillStyle = 'rgba(255,240,225,.4)'; g.fillRect(x + 0.012, y - T / 2 + 0.012, 1 / 3 - 0.024, 0.025);
+    }
+    g.strokeStyle = 'rgba(40,30,25,.8)'; g.lineWidth = 0.014;
+    g.beginPath(); g.moveTo(side * 0.1, y - T / 2 + 0.015); g.lineTo(side * 0.13, y); g.lineTo(side * 0.09, y + T / 2 - 0.015); g.stroke();
+  }
+}
+
+// What is left of a crumbled stone bridge: stumps at both banks, and for a moment blocks
+// sinking into the lava. u = time since it crumbled.
+function drawRubble(px, py, horiz, u) {
+  const s = CS;
+  ctx.save();
+  ctx.translate(px + s / 2, py + s / 2);
+  if (!horiz) ctx.rotate(Math.PI / 2);
+  ctx.scale(s, s);
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#5d5853'; ctx.fillRect(side > 0 ? 0.38 : -0.5, -0.4, 0.12, 0.8);
+    ctx.fillStyle = '#8a847d'; ctx.fillRect(side > 0 ? 0.4 : -0.5, -0.4, 0.1, 0.8);
+    ctx.fillStyle = 'rgba(255,120,30,.5)'; ctx.fillRect(side > 0 ? 0.37 : -0.38, -0.4, 0.015, 0.8);
+  }
+  if (u < 1.2) {
+    const f = u / 1.2;
+    for (let k = 0; k < 5; k++) {
+      const x = -0.3 + k * 0.15, y = ((k * 37) % 7) / 7 * 0.5 - 0.25, r = 0.09 * (1 - f) + 0.01;
+      ctx.save(); ctx.translate(x, y + f * 0.06); ctx.rotate(k + f * (k % 2 ? 2 : -2));
+      ctx.globalAlpha = 1 - f * f;
+      ctx.fillStyle = k % 2 ? '#8a847d' : '#a39d96'; ctx.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+      ctx.restore();
+    }
+  }
+  // the lava glows where the bridge went down
+  const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.4);
+  gl.addColorStop(0, `rgba(255,230,120,${(0.5 * Math.max(0, 1 - u / 2)).toFixed(3)})`); gl.addColorStop(1, 'rgba(255,120,30,0)');
+  ctx.fillStyle = gl; ctx.fillRect(-0.5, -0.5, 1, 1);
+  ctx.restore();
 }
 
 // Wooden trestle: timber bents with piles standing in the water, braces along the sides,
@@ -1865,7 +1981,7 @@ function drawTrack(g, conns, px, py, s, st, bridge = null) {
   geoms.forEach((G, k) => (bridge && G.straight ? drawDeck(g, G, px, py, s, bridge) : drawBallast(g, G, px, py, s, st, 0.37 + k * 0.21)));
   geoms.forEach((G) => drawSleepers(g, G, px, py, s, st));
   geoms.forEach((G) => drawRailPair(g, G, px, py, s, st));
-  if (bridge && showWeight) drawLimitSign(g, px + s * 0.83, py + s * 0.17, s * 0.14, BRIDGE_MAX[bridge]);
+  if (bridge in BRIDGE_MAX && showWeight) drawLimitSign(g, px + s * 0.83, py + s * 0.17, s * 0.14, BRIDGE_MAX[bridge]);
 }
 
 function drawPiece(g, p, px, py, s, st) {
@@ -1938,7 +2054,8 @@ function drawSignalPost(g, px, py, s, o, red) {
 function drawPieceIcon(g, type, o) {
   if (isBridge(type)) {
     const grad = g.createLinearGradient(0, 0, 96, 96);
-    grad.addColorStop(0, '#3f97d8'); grad.addColorStop(1, '#2a6fae');
+    const lava = type === 'stoneBridge';
+    grad.addColorStop(0, lava ? '#ffb02e' : '#3f97d8'); grad.addColorStop(1, lava ? '#d9420f' : '#2a6fae');
     g.fillStyle = grad; g.fillRect(0, 0, 96, 96);
   }
   drawPiece(g, { type, o }, 0, 0, 96, PLAYER_STYLE);
@@ -2007,6 +2124,7 @@ function buildBackground() {
     else if (free && th.tufts && c.seed > 0.55) drawTuft(g, c, px, py, s);
     else if (free && th.pebbles) drawPebbles(g, c, px, py, s);
     else if (free && th.craters && c.seed > 0.4) drawCrater(g, c, px, py, s);
+    else if (free && th.cracks && c.seed > 0.4) drawLavaCrack(g, c, px, py, s);
     if (c.terrain === 'rock' && !th.paving) drawRock(g, c, px, py, s);
     if (c.terrain === 'tree') drawTreeBase(g, c, px, py, s);
     if (nearTower.has(c.y * cols + c.x) && c.terrain === 'grass' && !c.station) {
@@ -2367,6 +2485,18 @@ function drawPebbles(g, c, px, py, s) {
 }
 
 // Månen: a crater, lit from the top-left (so its far wall at the bottom-right is bright)
+// Vulkanen: a glowing crack in the basalt
+function drawLavaCrack(g, c, px, py, s) {
+  const r = rng(c.seed + 0.9), pts = [];
+  let x = px + s * (0.15 + r() * 0.2), y = py + s * (0.2 + r() * 0.6);
+  for (let k = 0; k < 4; k++) { pts.push([x, y]); x += s * (0.12 + r() * 0.08); y += s * (r() - 0.5) * 0.25; }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [w, col] of [[0.06, 'rgba(255,90,20,.18)'], [0.025, 'rgba(40,12,5,.8)'], [0.011, 'rgba(255,180,60,.9)']]) {
+    g.strokeStyle = col; g.lineWidth = Math.max(1, s * w);
+    g.beginPath(); pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b))); g.stroke();
+  }
+}
+
 function drawCrater(g, c, px, py, s) {
   const r = rng(c.seed + 0.8), R = s * (0.08 + r() * 0.12);
   const x = px + s * 0.5 + (r() - 0.5) * (s - 2.6 * R), y = py + s * 0.5 + (r() - 0.5) * (s - 2.6 * R);
@@ -2410,6 +2540,17 @@ function drawWaterBase(g, c, px, py, s) {
       g.beginPath(); g.moveTo(x, y - rr); g.lineTo(x + rr * 0.5, y); g.lineTo(x, y + rr); g.lineTo(x - rr * 0.5, y); g.closePath(); g.fill();
     }
   }
+  if (th.lava) {
+    // dark crust floating on the lava
+    const r = rng(c.seed + 0.7);
+    for (let k = 0; k < 3; k++) {
+      const x = px + s * (0.15 + r() * 0.7), y = py + s * (0.15 + r() * 0.7), rr = s * (0.06 + r() * 0.07);
+      g.fillStyle = 'rgba(120,30,8,.45)';
+      g.beginPath();
+      for (let j = 0; j < 6; j++) { const a = j / 6 * Math.PI * 2 + r(), q = rr * (0.7 + r() * 0.4); j ? g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q) : g.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      g.closePath(); g.fill();
+    }
+  }
   if (th.ice) {
     // a few thin ice floes (it is still water: only bridges can be built here)
     const r = rng(c.seed + 0.7);
@@ -2426,7 +2567,8 @@ function drawWaterBase(g, c, px, py, s) {
     if (side === W) gr = g.createLinearGradient(px, 0, px + band, 0);
     if (side === E) gr = g.createLinearGradient(px + s, 0, px + s - band, 0);
     const strong = side === N || side === W; // the bank in the light direction throws a shadow
-    gr.addColorStop(0, `rgba(0,30,60,${strong ? 0.5 : 0.25})`); gr.addColorStop(1, 'rgba(0,30,60,0)');
+    const ec = th.lava ? '90,15,0' : '0,30,60';
+    gr.addColorStop(0, `rgba(${ec},${strong ? 0.5 : 0.25})`); gr.addColorStop(1, `rgba(${ec},0)`);
     g.fillStyle = gr;
     if (side === N) g.fillRect(px, py, s, band);
     if (side === S) g.fillRect(px, py + s - band, s, band);
@@ -2491,6 +2633,11 @@ function drawTreeBase(g, c, px, py, s) {
     g.beginPath(); g.ellipse(px + s * 0.62, py + s * 0.64, s * 0.36, s * 0.3, 0.3, 0, 7); g.fill();
     return;
   }
+  if (kind === 'cone') {            // the volcano's shadow
+    g.fillStyle = 'rgba(0,0,0,.3)';
+    g.beginPath(); g.ellipse(px + s * 0.58, py + s * 0.6, s * 0.4, s * 0.36, 0, 0, 7); g.fill();
+    return;
+  }
   if (kind === 'dome') {            // shadow and the metal ring the dome stands on
     g.fillStyle = 'rgba(0,0,0,.25)';
     g.beginPath(); g.ellipse(px + s * 0.56, py + s * 0.58, s * 0.36, s * 0.33, 0, 0, 7); g.fill();
@@ -2516,6 +2663,7 @@ function drawTreeTop(c, px, py) {
   else if (th.tree === 'acacia') drawAcacia(ctx, c.seed, px, py, CS, th);
   else if (th.tree === 'cactus') drawCactus(ctx, c.seed, px, py, CS);
   else if (th.tree === 'dome') drawDome(ctx, c.seed, px, py, CS);
+  else if (th.tree === 'cone') drawCone(ctx, c.seed, px, py, CS);
   else drawCanopy(ctx, c.seed, px, py, CS, th, true);
 }
 
@@ -2604,6 +2752,36 @@ function drawCactus(g, seed, px, py, s) {
 
 // Moon base: a glass dome with a small tree inside (or a radar dish that turns slowly);
 // a light blinks beside it
+// Vulkanen: a small volcano seen from above, a cone of dark rock with a glowing crater that
+// puffs smoke now and then
+function drawCone(g, seed, px, py, s) {
+  const cx = px + s * 0.5, cy = py + s * 0.5, R = s * (0.37 + seed * 0.05);
+  const cg = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+  cg.addColorStop(0, '#8f7b72'); cg.addColorStop(0.6, '#5c4b45'); cg.addColorStop(1, '#3a2d2a');
+  g.fillStyle = cg;
+  g.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const a = k / 12 * Math.PI * 2, q = R * (0.88 + 0.12 * hash(seed * 31 + k));
+    k ? g.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q) : g.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q);
+  }
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(30,20,18,.35)'; g.lineWidth = Math.max(1, s * 0.014);
+  g.beginPath();
+  for (let k = 0; k < 7; k++) {
+    const a = k / 7 * Math.PI * 2 + seed * 5;
+    g.moveTo(cx + Math.cos(a) * R * 0.3, cy + Math.sin(a) * R * 0.3); g.lineTo(cx + Math.cos(a + 0.1) * R * 0.85, cy + Math.sin(a + 0.1) * R * 0.85);
+  }
+  g.stroke();
+  const glow = 0.8 + 0.2 * Math.sin(time * 2.2 + seed * 20);
+  const kg = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.27);
+  kg.addColorStop(0, `rgba(255,245,180,${glow.toFixed(3)})`); kg.addColorStop(0.5, '#ff8a1c'); kg.addColorStop(1, '#a2260a');
+  g.fillStyle = kg; g.beginPath(); g.arc(cx, cy, R * 0.25, 0, 7); g.fill();
+  g.strokeStyle = '#2c211f'; g.lineWidth = Math.max(1, s * 0.02);
+  g.beginPath(); g.arc(cx, cy, R * 0.26, 0, 7); g.stroke();
+  const ph = (time * 0.45 + seed * 7) % 3;
+  if (ph < 1.6) drawPuff(g, cx + ph * s * 0.15, cy - ph * s * 0.28, s * (0.07 + ph * 0.07), (1 - ph / 1.6) * 0.55, [110, 100, 100]);
+}
+
 function drawDome(g, seed, px, py, s) {
   const cx = px + s * 0.5, cy = py + s * 0.5;
   if (seed > 0.62) {
@@ -2659,6 +2837,7 @@ function drawCanopy(g, seed, px, py, s, th, sway = false) {
 function drawWaterShine() {
   const s = CS;
   if (theme().chasm) { drawChasmGlow(); return; }
+  if (theme().lava) { drawLavaFlow(); return; }
   ctx.save();
   ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = Math.max(1.5, s * 0.02); ctx.lineCap = 'round';
   for (const c of cells) {
@@ -2684,6 +2863,37 @@ function drawWaterShine() {
       ctx.beginPath(); ctx.ellipse(rx, ry, rad, rad * 0.65, 0, 0, 7); ctx.stroke();
       if (ph > 0.4) { ctx.beginPath(); ctx.ellipse(rx, ry, rad * 0.55, rad * 0.36, 0, 0, 7); ctx.stroke(); }
       ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+// Vulkanen: bright streaks drift slowly over the lava and bubbles swell and pop
+function drawLavaFlow() {
+  const s = CS;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const c of cells) {
+    if (c.terrain !== 'water') continue;
+    const px = c.x * s, py = c.y * s;
+    ctx.strokeStyle = 'rgba(255,240,160,.5)'; ctx.lineWidth = Math.max(1.5, s * 0.025);
+    for (let k = 0; k < 3; k++) {
+      const wy = py + s * (0.25 + k * 0.25);
+      const off = Math.sin(time * 0.7 + k * 2 + c.x * 1.3 + c.y) * s * 0.1;
+      const x0 = px + s * (0.15 + (k % 2) * 0.35) + off;
+      ctx.beginPath(); ctx.moveTo(x0, wy); ctx.quadraticCurveTo(x0 + s * 0.12, wy - s * 0.04, x0 + s * 0.24, wy); ctx.stroke();
+    }
+    const ph = (time * 0.6 + hash(c.seed * 13) * 7) % 3;
+    const bx = px + s * (0.25 + hash(c.seed * 5) * 0.5), by = py + s * (0.25 + hash(c.seed * 7) * 0.5);
+    if (ph < 1.2) {           // swelling bubble
+      const r = s * (0.02 + ph * 0.06);
+      const bg = ctx.createRadialGradient(bx - r * 0.3, by - r * 0.3, r * 0.1, bx, by, r);
+      bg.addColorStop(0, 'rgba(255,250,200,.9)'); bg.addColorStop(1, 'rgba(255,120,20,.7)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fill();
+    } else if (ph < 1.6) {    // pop: a ring that fades
+      const u = (ph - 1.2) / 0.4;
+      ctx.strokeStyle = `rgba(255,230,140,${(0.8 * (1 - u)).toFixed(3)})`; ctx.lineWidth = Math.max(1, s * 0.015);
+      ctx.beginPath(); ctx.arc(bx, by, s * (0.09 + u * 0.08), 0, 7); ctx.stroke();
     }
   }
   ctx.restore();
@@ -3770,6 +3980,30 @@ function drawSnowfall(W, H, s) {
   }
 }
 
+// Vulkanen: grey ash drifting down
+function drawAsh(W, H, s) {
+  const n = Math.round(cols * rows * 0.3);
+  for (let i = 0; i < n; i++) {
+    const sp = 0.2 + hash(i * 3.3) * 0.2, life = (H + s) / (sp * s);
+    const t = (time + hash(i * 5.9) * life) % life;
+    const y = -s * 0.5 + t * sp * s, x = (hash(i * 1.7) * (W + s) + t * s * 0.25 + Math.sin(t * 0.9 + i) * s * 0.2) % (W + s);
+    ctx.fillStyle = 'rgba(70,60,58,.45)';
+    ctx.beginPath(); ctx.ellipse(x, y, s * 0.02, s * 0.012, t + i, 0, 7); ctx.fill();
+  }
+}
+// ... and sparks rising from the lava
+function drawEmbers(s) {
+  cells.forEach((c, j) => {
+    if (c.terrain !== 'water') return;
+    for (let k = 0; k < 2; k++) {
+      const h = hash(c.seed * 11 + k), per = 2.2 + h * 1.5, u = ((time + h * 9) % per) / per;
+      const x = (c.x + 0.2 + hash(c.seed * 3 + k) * 0.6) * s + Math.sin(u * 6 + j) * s * 0.08, y = (c.y + 0.6 - u * 1.3) * s;
+      ctx.fillStyle = `rgba(255,${Math.round(220 - u * 120)},60,${(0.9 * (1 - u)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.018 * (1 - u * 0.5), 0, 7); ctx.fill();
+    }
+  });
+}
+
 // Savannen: now and then a few zebras walk across the board, seen from above
 function drawZebras(W, H, s) {
   const cycle = 24, k = Math.floor((time + 8) / cycle), ph = (time + 8) - k * cycle;
@@ -3976,6 +4210,8 @@ function drawAmbient() {
   if (air('snow')) drawSnowfall(W, H, s);
   if (air('zebras') && !herd) drawZebras(W, H, s);
   if (air('tumbleweed')) drawTumbleweed(W, H, s);
+  if (air('ash')) drawAsh(W, H, s);
+  if (air('embers')) drawEmbers(s);
   ctx.restore();
 }
 
@@ -4006,7 +4242,9 @@ function draw() {
     const idx = c.y * cols + c.x;
     const p = placed.get(idx);
     const collapsed = run && run.ended && run.bridge && run.bridge.idx === idx;
-    if (p && collapsed) drawDebris(px, py, p.type);
+    const fell = p && p.type === 'stoneBridge' && run && run.stones.find((q) => q.idx === idx && run.t >= q.t);
+    if (fell) drawRubble(px, py, p.o % 2 === 1, run.t - fell.t);
+    else if (p && collapsed) drawDebris(px, py, p.type);
     else if (p && isSwitchPiece(p.type)) drawPlacedSwitch(p, px, py, idx);
     else if (p) blitTrack(connections(p), 'player', px, py, isBridge(p.type) ? p.type : null);
     if (p && p.type === 'signal') drawSignalPost(ctx, px, py, s, p.o, !!run && run.trains.some((tr) => { const w = waitingAt(tr, run.t); return w && w.x === c.x && w.y === c.y; }));

@@ -26,10 +26,13 @@ const FIXED = { '-': ['straight', 1], '|': ['straight', 0], '+': ['cross', 0],
 
 // Bridges are straight pieces; the value is the heaviest train they carry.
 const BRIDGE_MAX = { woodBridge: 3, steelBridge: 6 };
+// A stone bridge carries any train but only once: it crumbles behind the first train, and
+// entering it again fails (for any train). L._noCrumble = they never crumble (diagnostics).
+const isBridge = (t) => !!BRIDGE_MAX[t] || t === 'stoneBridge';
 const CLIMB_MAX = 4;
 // A signal is a straight piece where the train stops in the middle and waits (WAIT_T).
 // ySwitch / sideSwitch: switches the player places (same as pieceSwitch() in js/game.js).
-const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'signal', 'ySwitch', 'sideSwitch'];
+const PIECE_KEYS = ['straight', 'curve', 'cross', 'woodBridge', 'steelBridge', 'stoneBridge', 'signal', 'ySwitch', 'sideSwitch'];
 const SWITCH_ORIENTS = { ySwitch: 8, sideSwitch: 16 };
 function pieceSwitch(p) {
   if (p.type === 'ySwitch') {
@@ -57,7 +60,7 @@ function switchOpts(left, entry) {
 
 function conns(p) {
   if (SWITCH_ORIENTS[p.type]) { const sw = pieceSwitch(p); return [[sw.stem, sw.a], [sw.stem, sw.b]]; }
-  if (p.type === 'straight' || p.type === 'signal' || BRIDGE_MAX[p.type]) return [[p.o, p.o + 2]];
+  if (p.type === 'straight' || p.type === 'signal' || isBridge(p.type)) return [[p.o, p.o + 2]];
   if (p.type === 'curve') return [[p.o, (p.o + 1) % 4]];
   return [[0, 2], [1, 3]];
 }
@@ -238,6 +241,8 @@ function solve(L, inv, nodeLimit = 3e7) {
   let swState = 0;
   const pswList = [];                                     // placed switches, their state in .st
   const pswKey = () => pswList.map((p) => p.st).join('');
+  const stone = new Set();                                // stone bridges already crossed
+  const stoneKey = () => (stone.size ? [...stone].sort((a, b) => a - b).join(',') : '');
 
   function rec(x, y, dir, got, used, seen) {
     if (res.stop || ++res.nodes > nodeLimit) return;
@@ -264,7 +269,7 @@ function solve(L, inv, nodeLimit = 3e7) {
     const rem = PIECE_KEYS.reduce((n, k) => n + (left[k] || 0), 0);
     if (!L.tunnels && !L.switches && Math.abs(nx - goal[0]) + Math.abs(ny - goal[1]) - 1 - nFixed > rem + 2) return;
     const newW = WMAX ? (nearTower.has(i) ? WMAX : water - 1) : 0;
-    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open + ':' + newW + ':' + wag + ':' + next;
+    const key = i * 4 + entry + ':' + swState + pswKey() + ':' + load + ':' + open + ':' + newW + ':' + wag + ':' + next + ':' + stoneKey();
     if (seen.has(key)) return;
     seen.add(key);
     const prevW = water;
@@ -350,7 +355,13 @@ function solve(L, inv, nodeLimit = 3e7) {
       if (p) {
         if (BRIDGE_MAX[p.type] && weight() > BRIDGE_MAX[p.type]) return; // collapses
         const ex = exitFor(p, entry);
-        if (ex >= 0) rec(nx, ny, ex, withCoin, used, seen);
+        if (ex < 0) return;
+        if (p.type === 'stoneBridge' && !L._noCrumble) {
+          if (stone.has(i)) return; // crumbled
+          stone.add(i); rec(nx, ny, ex, withCoin, used, seen); stone.delete(i);
+          return;
+        }
+        rec(nx, ny, ex, withCoin, used, seen);
         return;
       }
       if (!'.c~'.includes(c.ch)) return;
@@ -358,6 +369,7 @@ function solve(L, inv, nodeLimit = 3e7) {
       const opts = [];
       if (c.ch === '~') {
         for (const b of ['woodBridge', 'steelBridge']) if (weight() <= BRIDGE_MAX[b]) opts.push([b, so, (entry + 2) % 4]);
+        opts.push(['stoneBridge', so, (entry + 2) % 4]);
       } else {
         opts.push(['straight', so, (entry + 2) % 4]);
         if (left.signal) opts.push(['signal', so, (entry + 2) % 4]);
@@ -373,7 +385,9 @@ function solve(L, inv, nodeLimit = 3e7) {
         const pc = { type, o };
         if (SWITCH_ORIENTS[type]) { pc.st = st; pswList.push(pc); }
         left[type]--; placed.set(i, pc);
+        if (type === 'stoneBridge') stone.add(i);
         rec(nx, ny, ex, withCoin, used + 1, seen);
+        stone.delete(i);
         placed.delete(i); left[type]++;
         if (SWITCH_ORIENTS[type]) pswList.pop();
       }
@@ -476,6 +490,8 @@ function solveMulti(L, inv, nodeLimit) {
   let sw = 0, open = 0;
   const pswList = [];                                     // placed switches, their state in .st
   const pswKey = () => pswList.map((p) => p.st).join('');
+  const stone = new Set();                                // stone bridges already crossed (by any train)
+  const stoneKey = () => (stone.size ? [...stone].sort((a, b) => a - b).join(',') : '');
   const T = trains.map((td, i) => ({ i, td, x: td.start[0], y: td.start[1], dir: td.sd, load: td.load, t: td.delay + 0.5 / td.speed,
     segs: [{ x: td.start[0], y: td.start[1], from: opp(td.sd), to: td.sd, kind: 'start', v: td.speed }], times: [td.delay], cum: [0, 0.5],
     sx: td.start[0], sy: td.start[1], sd: td.sd, wagons: td.wagons, done: false, seen: new Set(), water: td.water,
@@ -500,7 +516,7 @@ function solveMulti(L, inv, nodeLimit) {
   const dq = new Int32Array(H * W * 4);
   function goalDistances(ti) {
     const d = dist[ti], goalCell = trains[ti].goal[1] * W + trains[ti].goal[0];
-    const bridges = (left.woodBridge || 0) + (left.steelBridge || 0);
+    const bridges = (left.woodBridge || 0) + (left.steelBridge || 0) + (left.stoneBridge || 0);
     const land = (left.straight || 0) + (left.curve || 0) + (left.cross || 0) + (left.signal || 0) + (left.ySwitch || 0) + (left.sideSwitch || 0);
     const cost = (i) => {
       const ch = cells[i].ch;
@@ -623,7 +639,7 @@ function solveMulti(L, inv, nodeLimit) {
       }
     }
     const newW = td.water ? (nearTower.has(i) ? td.water : tr.water - 1) : 0;
-    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open + ':' + newW + ':' + tr.w + ':' + tr.next;
+    const key = i * 4 + entry + ':' + sw + pswKey() + ':' + tr.load + ':' + open + ':' + newW + ':' + tr.w + ':' + tr.next + ':' + stoneKey();
     if (tr.seen.has(key)) return;
     tr.seen.add(key);
     const prevW = tr.water;
@@ -714,6 +730,12 @@ function solveMulti(L, inv, nodeLimit) {
       if (p) {
         if (BRIDGE_MAX[p.type] && weight > BRIDGE_MAX[p.type]) return;
         const ex = exitFor(p, entry);
+        if (ex >= 0 && p.type === 'stoneBridge' && !L._noCrumble) {
+          // (trains move in time order, so the first one here is the one that crosses)
+          if (stone.has(i)) return;
+          stone.add(i); go([{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex); stone.delete(i);
+          return;
+        }
         if (ex >= 0) go(p.type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
         return;
       }
@@ -722,6 +744,7 @@ function solveMulti(L, inv, nodeLimit) {
       const opts = [];
       if (cell.ch === '~') {
         for (const b of ['woodBridge', 'steelBridge']) if (weight <= BRIDGE_MAX[b]) opts.push([b, so, opp(entry)]);
+        opts.push(['stoneBridge', so, opp(entry)]);
       } else {
         opts.push(['straight', so, opp(entry)]);
         if (left.signal) opts.push(['signal', so, opp(entry)]);
@@ -735,7 +758,9 @@ function solveMulti(L, inv, nodeLimit) {
         const pc = { type, o };
         if (SWITCH_ORIENTS[type]) { pc.st = st; pswList.push(pc); }
         left[type]--; placed.set(i, pc);
+        if (type === 'stoneBridge') stone.add(i);
         go(type === 'signal' ? signalSegs(nx, ny, entry, ex) : [{ x: nx, y: ny, from: entry, to: ex, kind: 'normal' }], nx, ny, ex);
+        stone.delete(i);
         placed.delete(i); left[type]++;
         if (SWITCH_ORIENTS[type]) pswList.pop();
       }
@@ -813,6 +838,14 @@ LEVELS.forEach((L, k) => {
       const r13 = solve({ ...L, _noCouple: true }, L.inv, 5e6);
       extra += ` | no coupling: ${r13.anyMin === null ? 'unsolvable' : r13.maxCoins + ' coins, ' + r13.solutions + ' solutions'}`;
     }
+  }
+  if (L.inv.stoneBridge) {
+    // Diagnostics: does the crumbling matter? If stone bridges held, would there be more
+    // solutions, or would one bridge fewer (and a few more rails) do?
+    const r14 = solve({ ...L, _noCrumble: true }, L.inv, 5e6);
+    const r15 = solve({ ...L, _noCrumble: true }, { ...L.inv, stoneBridge: L.inv.stoneBridge - 1, straight: (L.inv.straight || 0) + 3, curve: (L.inv.curve || 0) + 3 }, 5e6);
+    extra += ` | solutions ${r.solutions}, bridges hold: ${r14.anyMin === null ? 'unsolvable' : r14.maxCoins + ' coins, ' + r14.solutions + ' solutions'}` +
+      `, hold with one fewer: ${r15.anyMin === null ? 'unsolvable' : r15.maxCoins + ' coins'}`;
   }
   if (L.ramps) {
     // Diagnostics: does the climb limit matter? Without it, does the level get more solutions?
