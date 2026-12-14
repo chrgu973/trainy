@@ -388,7 +388,7 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   ends, kept when 1–2 solutions and the stops and the coupling clearly matter).
 
 ## Vulkanen and stone bridges (2026-12-14)
-- New world look `lava` (Vulkanen, after Storstaden, starts at `stenbron`): dark basalt with
+- New world look `lava` (Vulkanen, after Storstaden, starts at `askdalen`): dark basalt with
   glowing cracks, the water (`~`) is flowing lava with bubbles, trees are small smoking volcanoes,
   embers rise and ash drifts down, a dark red page. The achievements list skips worlds without
   levels (so a world can be added for test levels first).
@@ -418,6 +418,32 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   "hold with one fewer" check alone does not make the crumbling felt. A good candidate also needs
   real interaction: "no late departure" or "trains never crash" must change the result, and the
   fixed tracks must pose a choice (some go unused, or two trains want the same one).
+- Third round, hand-designed on one corridor board (merge + alternating split per corridor, no
+  delays), rated 2026-12-14: Glödbanan (7.22, 25 pieces) 1.5, dropped: two stone bridges showed at
+  once where they go, and the split's arrow showed that red must go before green. Askdalen (10.03,
+  25) 2, then kept as the first Vulkanen level (level 72, before Stenbron; WORLDS start `askdalen`). The user wants lava levels with more
+  crossings: many possible crossing places, so the bridge count gives nothing away.
+
+### In progress (paused 2026-12-14): lava levels with more crossings
+The user asked for lava levels with more crossings (many crossing places, so the bridge count
+gives nothing away). Work so far, none of it played yet (no spoilers to the user):
+- Three trains with swapped goals (red top-left to bottom-right, blue bottom-left to top-right,
+  green straight across) force 2-3 crossing pieces, and timing at the crossings matters. Two
+  designs, 11x7, two lava rivers of varying width with rocks:
+  - "Lavakorset": map `Ac~~...~~.b` / `.c~#...#~..` / `...~..c~~..` / `d.~~...~..e` /
+    `..~~...~~..` / `..#~...~#..` / `a.~~...~~.B`, goals b (blue) top right, B (red) bottom right,
+    inv { straight 16, curve 6, cross 3, stoneBridge 11 }. Without coins it has 23 exact
+    solutions; these coins leave one. The verifier run was stopped before it finished; it may hit
+    its search limit (3e7 nodes).
+  - "Glödkorset": map `A..~~c.~..b` / `...#~..~#..` / `..~~...~~c.` / `d..~...~..B` /
+    `..~#...~~..` / `...~~.c#~..` / `a..~~..~..e`, inv { straight 14, curve 14, cross 2,
+    stoneBridge 9 }. It wins in the game with a hand-made solution, but the verifier hits its search limit: too big, so it can't be used as it is.
+- Lesson: three trains on a big open board with crossings is too heavy for the solver (minutes to
+  hours, search limit). Next: smaller or tighter boards (narrow land, more rocks), or two trains
+  with many lava crossings plus crossing pieces. A two-train 10x7 test still took 7 min per coin
+  sample with the minimal-inventory search, so the boards must be tighter still.
+- Askdalen was moved to level 72 (first Vulkanen level, WORLDS start `askdalen`); not committed
+  yet at the time of the pause.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to

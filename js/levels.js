@@ -1415,6 +1415,28 @@ const LEVELS = [
   },
   {
     // Vulkanen: lava is crossed on stone bridges, which hold for one train only.
+    id: 'askdalen',
+    name: 'Askdalen',
+    tip: 'Tre tåg, tre stationer och mycket lava.',
+    map: [
+      'A...~~~~.cB',
+      '....~~~~...',
+      '...Y----Y##',
+      'd.c.~~~~..e',
+      '....~~~~...',
+      '...Y~--~Y##',
+      '....~~.~...',
+      'a...~#c~..b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    train3: { start: 'E', goal: 'W', wagons: 1 },
+    switches: [{ at: [3, 2], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [8, 2], stem: 'W', a: 'S', b: 'N' },
+      { at: [3, 5], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [8, 5], stem: 'W', a: 'N', b: 'S' }],
+    inv: { curve: 12, straight: 10, stoneBridge: 3 },
+  },
+  {
     id: 'stenbron',
     name: 'Stenbron',
     tip: 'Över lavan bygger du stenbroar. En stenbro håller bara för ett enda tåg: när tåget har kört över den rasar den!',
