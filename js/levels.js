@@ -1449,6 +1449,27 @@ const LEVELS = [
     switches: [{ at: [1, 2], stem: 'E', a: 'S', b: 'N' }, { at: [8, 2], stem: 'W', a: 'S', b: 'N' }],
     inv: { straight: 6, curve: 8, cross: 1, stoneBridge: 4 },
   },
+  {
+    id: 'lavaon',
+    name: 'Lavaön',
+    tip: 'Mitt i lavasjön ligger en ö med en stor sten.',
+    map: [
+      'A..~~#~~..B',
+      '...~~~~~...',
+      '.Y-~...~-Y.',
+      'd..~c#c~..e',
+      '.Y-~...~-Y.',
+      '...~~~~~...',
+      'a.c~~#~~..b',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1, delay: 2 },
+    train3: { start: 'E', goal: 'W', wagons: 1, delay: 4 },
+    switches: [{ at: [1, 2], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [9, 2], stem: 'W', a: 'N', b: 'S' },
+      { at: [1, 4], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [9, 4], stem: 'W', a: 'N', b: 'S' }],
+    inv: { straight: 12, curve: 10, stoneBridge: 9 },
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = LEVELS;

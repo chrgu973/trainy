@@ -328,6 +328,9 @@ The human tester does not rate stop levels; the scores are from tools/difficulty
 | Lavafloden (test) | 5.35 | 1.5 | the two narrow places told where the two bridges go; dropped |
 | Två floder (test) | 5.71 | 1.5 | "really easy", no twist; dropped |
 | Heta spåret (73) | 5.76 | 3 | "a little bit trickier", but the same style as Stenbron, solved fast; kept |
+| Lavasjön (test) | 6.41 | 1 | three trains, each straight to its goal, no interaction; dropped |
+| Tre strömmar (test) | 6.51 | 1 | same: no question which train takes which fixed track, delays meaningless; dropped |
+| Lavaön (74) | 10.22 | 2.5 | an unused fixed corridor made it a little harder; kept |
 
 The human tester skips water levels; the scores are from tools/difficulty.js. The score did not
 predict the ratings here: what mattered was whether the board misleads (Stenbron's switch) or

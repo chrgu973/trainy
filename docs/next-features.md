@@ -410,6 +410,14 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   switch that misleads about which train should take the short crossing.
 - Vulkanen has only two levels so far; more are wanted. Keep the misleading-switch idea and vary
   the style (Heta spåret was solved fast because it is like Stenbron).
+- Second round, three trains on big lava boards, rated 2026-12-14: Lavaön (10.22, 31 pieces, 2
+  solutions, 2 decoys) 2.5, kept as level 74: a fixed corridor that is not used made it harder.
+  Lavasjön (6.41, 27) and Tre strömmar (6.51, 24) 1 each, dropped: each train simply drives its own
+  obvious way, the trains never interact, there is never a question of which train takes which
+  fixed track, and the delays mean nothing because nothing needs timing. Lesson: the
+  "hold with one fewer" check alone does not make the crumbling felt. A good candidate also needs
+  real interaction: "no late departure" or "trains never crash" must change the result, and the
+  fixed tracks must pose a choice (some go unused, or two trains want the same one).
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
