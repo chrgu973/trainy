@@ -424,26 +424,14 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   25) 2, then kept as the first Vulkanen level (level 72, before Stenbron; WORLDS start `askdalen`). The user wants lava levels with more
   crossings: many possible crossing places, so the bridge count gives nothing away.
 
-### In progress (paused 2026-12-14): lava levels with more crossings
-The user asked for lava levels with more crossings (many crossing places, so the bridge count
-gives nothing away). Work so far, none of it played yet (no spoilers to the user):
-- Three trains with swapped goals (red top-left to bottom-right, blue bottom-left to top-right,
-  green straight across) force 2-3 crossing pieces, and timing at the crossings matters. Two
-  designs, 11x7, two lava rivers of varying width with rocks:
-  - "Lavakorset": map `Ac~~...~~.b` / `.c~#...#~..` / `...~..c~~..` / `d.~~...~..e` /
-    `..~~...~~..` / `..#~...~#..` / `a.~~...~~.B`, goals b (blue) top right, B (red) bottom right,
-    inv { straight 16, curve 6, cross 3, stoneBridge 11 }. Without coins it has 23 exact
-    solutions; these coins leave one. The verifier run was stopped before it finished; it may hit
-    its search limit (3e7 nodes).
-  - "Glödkorset": map `A..~~c.~..b` / `...#~..~#..` / `..~~...~~c.` / `d..~...~..B` /
-    `..~#...~~..` / `...~~.c#~..` / `a..~~..~..e`, inv { straight 14, curve 14, cross 2,
-    stoneBridge 9 }. It wins in the game with a hand-made solution, but the verifier hits its search limit: too big, so it can't be used as it is.
-- Lesson: three trains on a big open board with crossings is too heavy for the solver (minutes to
-  hours, search limit). Next: smaller or tighter boards (narrow land, more rocks), or two trains
-  with many lava crossings plus crossing pieces. A two-train 10x7 test still took 7 min per coin
-  sample with the minimal-inventory search, so the boards must be tighter still.
-- Askdalen was moved to level 72 (first Vulkanen level, WORLDS start `askdalen`); not committed
-  yet at the time of the pause.
+- Fourth round, crossings, rated 2026-12-15. Method that keeps the verifier fast: solve by hand,
+  give the exact inventory, enumerate all solutions without coins (scratchpad coinpick.js), then
+  pick coins that leave one solution. Kept: Lavaflätan (level 77; 2 trains, goals swapped, two
+  irregular lava rivers, 27 pieces, 1 cross, 7.97) 3.5, "several ways seem possible but many have
+  a flaw"; Trekorset (level 76; 3 trains from the top, all goals swapped, 3 crosses, 28 pieces,
+  7.82) 2, fun but solved quickly. Big three-train boards with crossings (11x7, 36-39 pieces)
+  hit the verifier's search limit and were dropped. Timing never mattered in Trekorset (no
+  delay variant changed it); in Lavaflätan the crash rule removes 3 of 4 solutions.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to

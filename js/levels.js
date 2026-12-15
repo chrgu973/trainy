@@ -1492,6 +1492,43 @@ const LEVELS = [
       { at: [1, 4], stem: 'E', a: 'N', b: 'S', merge: true }, { at: [9, 4], stem: 'W', a: 'N', b: 'S' }],
     inv: { straight: 12, curve: 10, stoneBridge: 9 },
   },
+  {
+    id: 'trekorset',
+    name: 'Trekorset',
+    tip: 'Alla tre tåg ska till andra sidan av lavan.',
+    map: [
+      'A...d...a',
+      '......c..',
+      '~#~~~~#~~',
+      '.c.......',
+      '~~#~c~~#~',
+      '~~~~~.~~~',
+      'b...e...B',
+    ],
+    start: 'S', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'S', goal: 'E', wagons: 1 },
+    train3: { start: 'S', goal: 'N', wagons: 1 },
+    inv: { straight: 11, curve: 6, stoneBridge: 8, cross: 3 },
+  },
+  {
+    id: 'lavaflatan',
+    name: 'Lavaflätan',
+    tip: 'Två lavafloder och många ställen att bygga över.',
+    map: [
+      'Ac~~.c~~.b',
+      '..~#..#~..',
+      '...~..c~..',
+      '..~~..~~..',
+      '..~...#~..',
+      '..#~..~...',
+      'a.~~..~~.B',
+    ],
+    start: 'E', goal: 'W',
+    train: { wagons: 1 },
+    train2: { start: 'E', goal: 'W', wagons: 1 },
+    inv: { curve: 10, straight: 10, stoneBridge: 6, cross: 1 },
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = LEVELS;

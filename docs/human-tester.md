@@ -333,6 +333,8 @@ The human tester does not rate stop levels; the scores are from tools/difficulty
 | Lavaön (74) | 10.22 | 2.5 | an unused fixed corridor made it a little harder; kept |
 | Glödbanan (test) | 7.22 | 1.5 | two bridges = the obvious corridor gaps; the split arrow showed the order; dropped |
 | Askdalen (72) | 10.03 | 2 | "not much harder"; kept as the first Vulkanen level |
+| Trekorset (76) | 7.82 | 2 | fun, solved very quickly; kept |
+| Lavaflätan (77) | 7.97 | 3.5 | "several ways seem possible but many have a flaw"; kept |
 
 The human tester skips water levels; the scores are from tools/difficulty.js. The score did not
 predict the ratings here: what mattered was whether the board misleads (Stenbron's switch) or
