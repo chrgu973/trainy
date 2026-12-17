@@ -408,7 +408,7 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   kept as level 73; Lavafloden (5.35, 22, 2) and Två floder (5.71, 20, 2) 1.5 each, dropped: the
   bridge count and the narrow places showed where the bridges go, with no twist. What worked: a
   switch that misleads about which train should take the short crossing.
-- Vulkanen has only two levels so far; more are wanted. Keep the misleading-switch idea and vary
+- (First round.) Vulkanen had only two levels then; more were wanted. Keep the misleading-switch idea and vary
   the style (Heta spåret was solved fast because it is like Stenbron).
 - Second round, three trains on big lava boards, rated 2026-12-14: Lavaön (10.22, 31 pieces, 2
   solutions, 2 decoys) 2.5, kept as level 74: a fixed corridor that is not used made it harder.
@@ -426,12 +426,24 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
 
 - Fourth round, crossings, rated 2026-12-15. Method that keeps the verifier fast: solve by hand,
   give the exact inventory, enumerate all solutions without coins (scratchpad coinpick.js), then
-  pick coins that leave one solution. Kept: Lavaflätan (level 77; 2 trains, goals swapped, two
+  pick coins that leave one solution. Kept: Lavaflätan (now level 78; 2 trains, goals swapped, two
   irregular lava rivers, 27 pieces, 1 cross, 7.97) 3.5, "several ways seem possible but many have
   a flaw"; Trekorset (level 76; 3 trains from the top, all goals swapped, 3 crosses, 28 pieces,
   7.82) 2, fun but solved quickly. Big three-train boards with crossings (11x7, 36-39 pieces)
   hit the verifier's search limit and were dropped. Timing never mattered in Trekorset (no
   delay variant changed it); in Lavaflätan the crash rule removes 3 of 4 solutions.
+
+- Fifth round, head-on crossings, rated 2026-12-16/17: Askmötet 4.5, Glödtrappan 4.5 (solved on a
+  later try), Smältsjön 3.5, Mötesplatsen 3. The best ratings so far in Vulkanen. Kept, spread
+  out in Vulkanen: Smältsjön (77, before Lavaflätan), Askmötet (79), Glödtrappan (80, the finale);
+  Mötesplatsen dropped. All four are
+  10x7, two lava rivers, red from the top-left corner to the bottom-right, blue from the top-right
+  to the bottom-left, 1 cross, 27-29 pieces. The user would not keep all four: too similar to each other. Next round: vary the layout.
+  Method: scratchpad r5/gen6.js draws random two-river maps, enumerates every solution once with
+  a generous inventory, and keeps solutions where 3 coins leave one solution and both trains only
+  ever move towards their goals (staircase routes, no hooks or filler bumps, like Lavaflätan).
+  r5/sweep.js tries piece sets in parallel; the solver treats `inv` as a maximum, so the chosen
+  solution must use every piece.
 
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
@@ -447,7 +459,8 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
 4. **Ratings from a child** (the target group is 8–12), all the more because the adult
    player's ratings drift lower as they learn the patterns: they may find mechanics harder
    than the adult player, who rated the whole Expert group (now Höstskogen) 1.
-5. **Vulkanen**: more stone bridge levels (two so far). Then rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
+5. **Vulkanen** (levels 72-80, nine levels): head-on crossings rated best (4.5); a new round should
+   try a different layout, not more boards of the same template. Then rebuild the shop (removed 2026-12-08). Worlds could also get their own sounds
    (waves, wind, a hum on the Moon); the user wants the looks first.
 
 ## How new levels were designed (for reference)

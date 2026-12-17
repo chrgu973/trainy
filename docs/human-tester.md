@@ -334,7 +334,11 @@ The human tester does not rate stop levels; the scores are from tools/difficulty
 | Glödbanan (test) | 7.22 | 1.5 | two bridges = the obvious corridor gaps; the split arrow showed the order; dropped |
 | Askdalen (72) | 10.03 | 2 | "not much harder"; kept as the first Vulkanen level |
 | Trekorset (76) | 7.82 | 2 | fun, solved very quickly; kept |
-| Lavaflätan (77) | 7.97 | 3.5 | "several ways seem possible but many have a flaw"; kept |
+| Lavaflätan (78) | 7.97 | 3.5 | "several ways seem possible but many have a flaw"; kept |
+| Askmötet (79) | 8.18 | 4.5 | head-on: red and blue start in opposite corners; "hard", "fun"; kept |
+| Glödtrappan (80) | 8.28 | 4.5 | "really hard"; solved later with "a more analytic approach" (thought the solution had already been tried); kept |
+| Smältsjön (77) | 8.32 | 3.5 | "a little bit easier"; kept |
+| Mötesplatsen (test) | 8.62 | 3 | played last; "even a little bit easier", more tracks; dropped (too similar to the others) |
 
 The human tester skips water levels; the scores are from tools/difficulty.js. The score did not
 predict the ratings here: what mattered was whether the board misleads (Stenbron's switch) or
