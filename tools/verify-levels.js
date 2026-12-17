@@ -12,6 +12,10 @@
 // next stop it waits (like a signal) and couples `pick` parked wagons or leaves `drop` wagons.
 // `train2` adds a blue train from a to b, `train3` a green one from d to e; all leave at once and
 // must not touch (solveMulti).
+// Options for other tools (set on the level object passed to solve): _all = also return every
+// solution with all coins as res.all ([cell index, piece type, orientation] lists); _deep = always
+// use the full two-train search with its lower bound; _noCollide = trains never crash.
+// `inv` is a maximum: a solution may leave pieces unused.
 // Usage: node tools/verify-levels.js [path/to/levels.js] [level numbers, e.g. 13,14] [json]
 const path = require('path');
 const MAIN = require.main === module;
@@ -256,7 +260,7 @@ function solve(L, inv, nodeLimit = 3e7) {
       if (load < deliver) return; // must arrive with enough crates
       if (next < stops.size) return; // must have made every stop
       const n = got.size;
-      if (n === coinCount) { res.solutions++; if (res.firstFull === null) res.firstFull = res.nodes; if (RNG) res.stop = true; }
+      if (n === coinCount) { if (L._all) (res.all = res.all || []).push([...placed.entries()].map(([k, p]) => [k, p.type, p.o])); res.solutions++; if (res.firstFull === null) res.firstFull = res.nodes; if (RNG) res.stop = true; }
       if (res.anyMin === null || used < res.anyMin) res.anyMin = used;
       if (n > res.maxCoins || (n === res.maxCoins && used < res.best.used)) {
         const counts = {};
@@ -502,7 +506,7 @@ function solveMulti(L, inv, nodeLimit) {
   // only while bridges are left, land only while land pieces are left), fixed track, special
   // cells and placed pieces cost nothing, tunnel portals lead to their pair. It only cuts off
   // branches that cannot reach the goal, so the solutions found are the same.
-  const deep = !RNG && (!!L.tunnels || !!L.train3);
+  const deep = !RNG && (!!L.tunnels || !!L.train3 || !!L._deep);
   const nbrs = cells.map((_, i) => {
     const x = i % W, y = Math.floor(i / W), out = [];
     for (let d = 0; d < 4; d++) {
@@ -573,6 +577,7 @@ function solveMulti(L, inv, nodeLimit) {
       if (!c) return;
       const n = got.size, used = placed.size;
       if (n === coinCount) {
+        if (L._all) (res.all = res.all || []).push([...placed.entries()].map(([k, p]) => [k, p.type, p.o]));
         res.solutions++; res.gaps.push(c.gap);
         if (res.firstFull === null) res.firstFull = res.nodes;
         if (RNG) res.stop = true;

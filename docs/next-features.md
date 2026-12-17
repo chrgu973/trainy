@@ -445,6 +445,23 @@ Time and on-sight are tracked only while the level is open (`attempt`), nothing 
   r5/sweep.js tries piece sets in parallel; the solver treats `inv` as a maximum, so the chosen
   solution must use every piece.
 
+## Level generator (2026-12-17)
+- `tools/generate-levels.js` turns the fifth round's scratch method into a tool. Workers draw
+  random boards for a mix of layouts (`head` = trains drive towards each other, `same` =
+  Lavaflätan; `cross` = red left to right, blue top to bottom, is experimental: its open grass
+  corner makes the search hit the limit), list every solution once with a
+  generous inventory, and keep solutions that follow the staircase rule, that 3 coins make unique,
+  and (ranked higher) where the crash rule removes solutions. The shortlist is spread over the
+  layouts (one round of one template was "too similar"), checked with verify-levels and
+  difficulty, and written to `js/testlevels.js` as "Kandidat 1..n" with ids `gen-<layout>-<seed>`;
+  give kept levels a Swedish name, a tip and a permanent id. Solutions go to a report file.
+  A 5-minute search on 14 workers plus the checks took about 16 minutes and gave 3 verified
+  candidates (about 21 boards searched, 13 candidates found).
+- The verifier's `solve` got two opt-in flags for tools: `_all` (return every solution) and
+  `_deep`; normal verification is unchanged.
+- New layouts or worlds: add an entry to LAYOUTS (stations, staircase directions, rivers). Ideas:
+  a third train, delays, a lake with islands.
+
 ## Next steps
 1. **Every level is rated** (2026-12-08). New levels: playtest and add the rating to
    `docs/human-tester.md`. Do not reveal how a new level is built (decoys, traps, solution)

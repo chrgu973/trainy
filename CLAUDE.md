@@ -12,6 +12,7 @@ Start a new session by reading `docs/next-features.md` (status, what is in progr
 - `tools/verify-levels.js` – solver that checks every level; the authority on solvability
 - `tools/difficulty.js` – calibrated difficulty measure: `node tools/difficulty.js [js/levels.js] [numbers or ids]`
 - `tools/human-tester.js` – person-like player; reports hidden complexity and decoys: `node tools/human-tester.js [js/levels.js] [numbers]`
+- `tools/generate-levels.js` – level generator (two-train lava crossings so far): random boards, all solutions, rating-based filters, verify, writes `js/testlevels.js`: `node tools/generate-levels.js --minutes 10 --pick 4` (options at the top of the file; solutions go to a report file, never shown to the player)
 - `docs/next-features.md` – status and next steps
 - `docs/human-tester.md` – how difficulty is measured, and calibration against real play
 
